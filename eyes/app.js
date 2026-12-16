@@ -259,6 +259,11 @@ async function run(type, playP) {
 
 const fname = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return 'eyes-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + '.' + (outBlob.type.includes('mp4') ? 'mp4' : 'webm'); };
 $('bSave').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(outBlob); a.download = fname(); document.body.appendChild(a); a.click(); a.remove(); };
-$('bShare').onclick = async () => { try { const f = new File([outBlob], fname(), { type: outBlob.type }); if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f] }); else $('bSave').click(); } catch (e) {} };
+$('bShare').onclick = async () => {
+  // iOS предлагает «Сохранить видео» в меню «Поделиться» для mp4-файла.
+  const f = new File([outBlob], fname(), { type: outBlob.type.split(';')[0] });
+  if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch (e) { if (e.name !== 'AbortError') $('bSave').click(); } }
+  else $('bSave').click();
+};
 $('bAgain').onclick = () => { show('res', false); show('edit', false); $('file').value = ''; $('file').click(); };
 window.__eyefix = { get blob() { return outBlob; } };
