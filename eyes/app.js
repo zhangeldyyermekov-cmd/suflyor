@@ -51,9 +51,17 @@ document.querySelectorAll('#cmp button').forEach(b => b.onclick = () => {
 });
 
 // ---------- выбор видео ----------
-$('file').onchange = async e => {
-  const f = e.target.files && e.target.files[0];
-  if (!f) return;
+$('file').onchange = e => { const f = e.target.files && e.target.files[0]; if (f) loadVideo(f); };
+// Видео, только что записанное в суфлёре (передаётся через IndexedDB).
+if (new URLSearchParams(location.search).has('rec')) {
+  const r = indexedDB.open('suflyor', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('v');
+  r.onsuccess = () => {
+    const q = r.result.transaction('v').objectStore('v').get('last');
+    q.onsuccess = () => { if (q.result) loadVideo(q.result); else err('Записанное видео не найдено. Выберите его из Фото.'); };
+  };
+}
+async function loadVideo(f) {
   err(''); show('res', false); show('work', false);
   if (url) URL.revokeObjectURL(url);
   url = URL.createObjectURL(f);
@@ -61,6 +69,13 @@ $('file').onchange = async e => {
   try {
     await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('формат не поддерживается')); v.load(); });
   } catch (x) { err('Не получилось открыть это видео: ' + x.message); return; }
+  // У видео, записанных в браузере, длина бывает неизвестна (Infinity): узнаём её перемоткой в конец.
+  if (!isFinite(v.duration)) {
+    await new Promise(res => { const t = setTimeout(res, 4000); v.ondurationchange = () => { if (isFinite(v.duration)) { clearTimeout(t); res(); } }; v.currentTime = 1e7; });
+    v.ondurationchange = null;
+    await seekTo(0);
+  }
+  if (!isFinite(v.duration) || !v.duration) { err('Не получилось узнать длину видео. Сохраните его в Фото и выберите оттуда.'); return; }
   const k = Math.min(1, 1920 / Math.max(v.videoWidth, v.videoHeight));
   W = Math.round(v.videoWidth * k / 2) * 2; H = Math.round(v.videoHeight * k / 2) * 2;
   view.width = W; view.height = H;
@@ -72,7 +87,7 @@ $('file').onchange = async e => {
   await modelReady;
   $('sPos').value = Math.round(Math.min(0.3, 1.5 / Math.max(d, 0.01)) * 1000);
   seekPreview();
-};
+}
 const fmt = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 
 async function seekTo(t) {
