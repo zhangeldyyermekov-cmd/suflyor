@@ -31,6 +31,7 @@ button,input,textarea,select{font:inherit}
 #rec.on i{width:28px;height:28px;border-radius:6px}
 #time{position:fixed;right:14px;top:calc(var(--ph,42%) + 10px);background:#ff3b30;padding:2px 10px;border-radius:12px;font-weight:700;display:none}
 #time.on{display:block}
+#vdot{position:fixed;left:14px;top:calc(var(--ph,42%) + 12px);width:14px;height:14px;border-radius:50%;background:#555;display:none;box-shadow:0 0 6px #000}#vdot.on{display:block}#vdot.talk{background:#34c759}
 #cd{position:fixed;inset:0;display:none;place-items:center;font-size:120px;font-weight:800;text-shadow:0 4px 20px #000;pointer-events:none}
 .panel{position:fixed;inset:0;background:#15151a;overflow:auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));display:none;z-index:5}
 .panel.on{display:block}
@@ -53,6 +54,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 <video id="cam" playsinline autoplay muted></video>
 <div id="prompt"><div id="view"><div id="txt"></div></div><div id="chunk"></div><div id="guide"></div></div>
 <div id="time">00:00</div>
+<div id="vdot" title="Голос"></div>
 <div id="cd"></div>
 <div id="err"></div>
 <div id="bar">
@@ -80,6 +82,10 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
   <label class="r">Высота поля<input type="range" id="sH" min="20" max="80" step="5"><output id="oH"></output></label>
   <label class="chk" id="rCenter"><input type="checkbox" id="cCenter">Текст по центру</label>
   <label class="chk" id="rFocus"><input type="checkbox" id="cFocus">Затемнять всё, кроме текущих строк</label>
+  <label class="chk"><input type="checkbox" id="cVoice">Текст идёт за голосом: замолчали — текст ждёт</label>
+  <label class="chk" id="rWords"><input type="checkbox" id="cWords">Следить за словами (пробный режим): текст ждёт, пока вы говорите от себя, и догоняет, когда вернётесь к тексту</label>
+  <p class="note" id="wordsNote"></p>
+  <label class="r" id="rSens">Чувствительность<input type="range" id="sSens" min="1" max="10" step="1"><output id="oSens"></output></label>
   <label class="chk"><input type="checkbox" id="cAuto">Прокрутка стартует вместе с записью</label>
   <label class="chk"><input type="checkbox" id="cCount">Обратный отсчёт 3 секунды</label>
   <label class="chk"><input type="checkbox" id="cMir">Зеркалить превью фронтальной камеры</label>
@@ -95,6 +101,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
     <button class="b go" id="bShare" style="width:100%;min-height:56px;font-size:18px">📥 Сохранить в Фото</button>
     <button class="b go" id="bEyes">👁 Исправить взгляд</button>
     <button class="b" id="bSave">Скачать файл</button>
+    <button class="b" id="bRedo">🔁 Перезаписать</button>
     <button class="b" id="bBack">Назад к камере</button>
   </div>
   <p class="note">«Исправить взгляд» откроет это видео в исправлении взгляда: зрачки встанут к центру и перестанут бегать при чтении.</p>
@@ -105,12 +112,12 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 {
 const $=id=>document.getElementById(id);
 const cam=$('cam'),txt=$('txt'),prompt=$('prompt'),root=document.documentElement;
-const S={text:'',speed:40,font:34,bg:55,h:42,auto:true,count:true,mir:true,mode:'scroll',wpm:130,n:3,cw:55,center:true,focus:true};
+const S={text:'',speed:40,font:34,bg:55,h:42,auto:true,count:true,mir:true,mode:'scroll',wpm:130,n:3,cw:55,center:true,focus:true,voice:true,sens:5,words:false};
 try{Object.assign(S,JSON.parse(localStorage.getItem('suflyor')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('suflyor',JSON.stringify(S))}catch(e){}};
 if(!S.text)S.text='Привет! Это пример текста для суфлёра.\n\nВставьте свой текст через кнопку «Текст». Он будет плавно прокручиваться у верхнего края экрана, рядом с камерой, чтобы взгляд оставался почти в объективе.\n\nСкорость, размер шрифта и прозрачность фона можно поменять в настройках.';
 
-let words=[],wi=0,wt=0,pos=0,playing=false,last=0,facing='user',stream=null,rec=null,chunks=[],t0=0,timer=null,blob=null,wake=null;
+let spans=[],normW=[],ci=0,words=[],wi=0,wt=0,pos=0,playing=false,last=0,facing='user',stream=null,rec=null,chunks=[],t0=0,timer=null,blob=null,wake=null;
 
 function apply(){
   root.style.setProperty('--fs',S.font+'px');
@@ -119,19 +126,20 @@ function apply(){
   $('oSpeed').textContent=S.speed;$('oFont').textContent=S.font;$('oBg').textContent=S.bg+'%';$('oH').textContent=S.h+'%';
   root.style.setProperty('--cw',S.cw+'%');$('oCw').textContent=S.cw+'%';
   root.style.setProperty('--ta',S.center?'center':'left');
-  $('oWpm').textContent=S.wpm;$('oN').textContent=S.n;
+  $('oWpm').textContent=S.wpm;$('oSens').textContent=S.sens;$('rSens').classList.toggle('hide',!S.voice||S.words);$('rWords').classList.toggle('hide',!SR);
+  $('wordsNote').textContent=S.words?'Текст двигается, только когда телефон узнаёт слова из текста. Если в готовом видео пропадёт звук, выключите этот режим.':'';$('oN').textContent=S.n;
   const w=S.mode==='words';prompt.classList.toggle('words',w);
   document.querySelectorAll('#mode button').forEach(b=>b.classList.toggle('on',b.dataset.m===S.mode));
   ['rSpeed','rCw','rCenter','rFocus'].forEach(id=>$(id).classList.toggle('hide',w));
   ['rWpm','rN'].forEach(id=>$(id).classList.toggle('hide',!w));
   $('modeNote').textContent=w?'Текст появляется по нескольку слов прямо под камерой. Глаза почти не двигаются.':'Текст плавно едет вверх. Читайте строку у жёлтой стрелки.';
   root.style.setProperty('--mask',S.focus?'linear-gradient(to bottom,rgba(0,0,0,.25) 0%,#000 18%,#000 48%,rgba(0,0,0,.25) 75%)':'none');
-  txt.textContent=S.text;words=S.text.split(/\s+/).filter(Boolean);if(wi>=words.length)wi=0;
+  txt.innerHTML=S.text.split(/(\s+)/).map(t=>!t?'':/^\s+$/.test(t)?t:'<span>'+t.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</span>').join('');spans=txt.querySelectorAll('span');words=S.text.split(/\s+/).filter(Boolean);normW=words.map(nrm);if(wi>=words.length)wi=0;
   cam.classList.toggle('mir',S.mir&&facing==='user');
   draw();
 }
-[['sSpeed','speed'],['sFont','font'],['sBg','bg'],['sH','h'],['sWpm','wpm'],['sN','n'],['sCw','cw']].forEach(([id,k])=>{const el=$(id);el.value=S[k];el.oninput=()=>{S[k]=+el.value;apply();save()}});
-[['cAuto','auto'],['cCount','count'],['cMir','mir'],['cCenter','center'],['cFocus','focus']].forEach(([id,k])=>{const el=$(id);el.checked=S[k];el.onchange=()=>{S[k]=el.checked;apply();save()}});
+[['sSens','sens'],['sSpeed','speed'],['sFont','font'],['sBg','bg'],['sH','h'],['sWpm','wpm'],['sN','n'],['sCw','cw']].forEach(([id,k])=>{const el=$(id);el.value=S[k];el.oninput=()=>{S[k]=+el.value;apply();save()}});
+[['cWords','words'],['cVoice','voice'],['cAuto','auto'],['cCount','count'],['cMir','mir'],['cCenter','center'],['cFocus','focus']].forEach(([id,k])=>{const el=$(id);el.checked=S[k];el.onchange=()=>{S[k]=el.checked;apply();save()}});
 $('src').value=S.text;
 $('src').oninput=e=>{S.text=e.target.value;save()};
 document.querySelectorAll('#mode button').forEach(b=>b.onclick=()=>{S.mode=b.dataset.m;save();apply()});
@@ -141,13 +149,65 @@ function maxPos(){return txt.scrollHeight}
 function draw(){txt.style.transform='translateY('+(startY()-pos)+'px)';$('chunk').textContent=words.slice(wi,wi+S.n).join(' ')}
 const atEnd=()=>S.mode==='words'?wi>=words.length-S.n:pos>=maxPos();
 function chunkDur(){const c=words.slice(wi,wi+S.n);let d=c.length*60/S.wpm;const l=c[c.length-1]||'';if(/[.!?…]$/.test(l))d+=.45;else if(/[,;:—–-]$/.test(l))d+=.2;return d}
+// Детектор голоса: громкость микрофона из того же потока (запись не трогает).
+let vAC=null,vAn=null,vBuf=null,vLast=-1e9,vNoise=0.003;
+function voiceSetup(){
+  try{
+    if(!stream||!stream.getAudioTracks().length)return;
+    if(!vAC)vAC=new (window.AudioContext||window.webkitAudioContext)();
+    vAC.resume();
+    const src=vAC.createMediaStreamSource(stream);vAn=vAC.createAnalyser();vAn.fftSize=1024;src.connect(vAn);vBuf=new Float32Array(vAn.fftSize);
+  }catch(e){vAn=null}
+}
+function talking(t){
+  if(!S.voice||!vAn)return true;
+  vAn.getFloatTimeDomainData(vBuf);let s=0;for(let i=0;i<vBuf.length;i++)s+=vBuf[i]*vBuf[i];const rms=Math.sqrt(s/vBuf.length);
+  if(rms<vNoise*2)vNoise=vNoise*0.995+rms*0.005; // медленно подстраиваемся под фоновый шум
+  const thr=Math.max(0.004,vNoise*(1.2+(11-S.sens)*0.45));
+  if(rms>thr)vLast=t;
+  const on=t-vLast<550;$('vdot').classList.toggle('talk',on);return on;
+}
+// Следование за словами: распознаём речь и ищем услышанное в тексте немного впереди.
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function nrm(w){return w.toLowerCase().replace(/ё/g,'е').replace(/[^0-9a-zа-я]/g,'')}
+function lev1(a,b){if(Math.abs(a.length-b.length)>1)return false;let i=0,j=0,d=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++}else{if(++d>1)return false;if(a.length>b.length)i++;else if(b.length>a.length)j++;else{i++;j++}}}return d+(a.length-i)+(b.length-j)<=1}
+function sim(a,b){if(!a||!b)return false;if(a===b)return true;if(a.length>=4&&b.length>=4&&a.slice(0,4)===b.slice(0,4))return true;return a.length>=3&&lev1(a,b)}
+let sr=null,srOn=false;
+function heard(list){
+  const h=list.map(nrm).filter(Boolean).slice(-6);if(!h.length)return;
+  const a=h[h.length-1],b=h[h.length-2];
+  for(let j=Math.max(0,ci-1);j<Math.min(normW.length,ci+30);j++){
+    if(!sim(a,normW[j]))continue;
+    const strong=b&&j>0&&sim(b,normW[j-1]);
+    if(strong||(normW[j].length>=6&&j-ci<=8)||(j-ci<=1&&normW[j].length>=3)){if(j+1>ci)ci=j+1;break}
+  }
+}
+function srStart(){
+  if(!S.words||!SR||srOn)return;
+  try{sr=new SR();sr.lang='ru-RU';sr.continuous=true;sr.interimResults=true;
+    sr.onresult=e=>{let t='';for(let i=Math.max(0,e.results.length-3);i<e.results.length;i++)t+=' '+e.results[i][0].transcript;heard(t.split(/\s+/))};
+    sr.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){srOn=false;sr=null;showErr('Распознавание речи запрещено, текст идёт по громкости голоса.');setTimeout(()=>showErr(''),3000)}};
+    sr.onend=()=>{if(srOn&&rec){try{sr.start()}catch(x){}}else srOn=false};
+    srOn=true;sr.start();
+  }catch(e){srOn=false;sr=null}
+}
+function srStop(){srOn=false;try{sr&&sr.abort()}catch(e){}sr=null}
+function followWords(dt){
+  if(S.mode==='words'){while(ci>=wi+S.n&&wi<words.length-1)wi+=S.n;draw();return}
+  const sp=spans[Math.min(ci,spans.length-1)];if(!sp)return;
+  const target=sp.offsetTop;if(target>pos)pos+=Math.min(target-pos,(target-pos)*dt*5+S.speed*dt*0.3);draw();
+  spans.forEach((x,i)=>x.style.opacity=i<ci?'.45':'');
+}
 function loop(t){
+  if(playing&&rec&&srOn){const dt=last?(t-last)/1000:0;followWords(dt);last=t;requestAnimationFrame(loop);return}
+  const go=playing&&(!rec||talking(t));
+  if(playing&&!go){last=t;requestAnimationFrame(loop);return}
   if(playing){const dt=last?(t-last)/1000:0;if(S.mode==='words'){wt+=dt;if(wt>=chunkDur()){wt=0;if(atEnd())setPlay(false);else{wi+=S.n;draw()}}}else{pos+=S.speed*dt*(S.font/34);if(pos>=maxPos()){pos=maxPos();setPlay(false)}draw()}}
   last=t;requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
 function setPlay(v){playing=v;last=0;$('bPlay').textContent=v?'❚❚ Пауза':'▶ Текст'}
-const rewind=()=>{pos=0;wi=0;wt=0;draw()};
+const rewind=()=>{pos=0;wi=0;wt=0;ci=0;spans.forEach&&spans.forEach(x=>x.style.opacity='');draw()};
 $('bPlay').onclick=()=>{if(atEnd())rewind();setPlay(!playing)};
 
 // tap = pause, drag = scroll
@@ -184,13 +244,15 @@ async function startRec(){
   rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
   rec.onstop=finish;
   rec.start(1000);
+  if(S.voice){voiceSetup();vLast=performance.now();$('vdot').classList.add('on')}
   t0=Date.now();$('time').classList.add('on');$('rec').classList.add('on');
   timer=setInterval(()=>$('time').textContent=fmt((Date.now()-t0)/1000),500);
   if(S.auto){if(atEnd())rewind();setPlay(true)}
   try{wake=await navigator.wakeLock.request('screen')}catch(e){}
 }
-function stopRec(){if(rec&&rec.state!=='inactive')rec.stop();setPlay(false)}
+function stopRec(){srStop();if(rec&&rec.state!=='inactive')rec.stop();setPlay(false)}
 function finish(){
+  $('vdot').classList.remove('on','talk');
   clearInterval(timer);$('time').classList.remove('on');$('rec').classList.remove('on');
   const type=(rec&&rec.mimeType)||(chunks[0]&&chunks[0].type)||'video/webm';
   rec=null;try{wake&&wake.release()}catch(e){}
@@ -199,7 +261,8 @@ function finish(){
   $('saveNote').textContent=/iPhone|iPad/.test(navigator.userAgent)?'Нажмите «Сохранить в Фото». В меню вверху будут приложения (WhatsApp и др.), их пропустите: прокрутите меню вниз и выберите «Сохранить видео». Видео появится в Фото.':'Файл сохранится в «Загрузки».';
   $('done').classList.add('on');
 }
-$('rec').onclick=()=>rec?stopRec():startRec();
+function ensureAC(){try{if(!vAC)vAC=new (window.AudioContext||window.webkitAudioContext)();vAC.resume()}catch(e){}}
+$('rec').onclick=()=>{if(rec)return stopRec();ensureAC();ci=0;srStart();startRec()};
 const fname=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return 'video-'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+'.'+(blob.type.includes('mp4')?'mp4':'webm')};
 $('bSave').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fname();document.body.appendChild(a);a.click();a.remove()};
 $('bShare').onclick=async()=>{const f=new File([blob],fname(),{type:blob.type.split(';')[0]});if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(e){if(e.name!=='AbortError')$('bSave').click()}}else $('bSave').click()};
@@ -207,6 +270,7 @@ $('bShare').onclick=async()=>{const f=new File([blob],fname(),{type:blob.type.sp
 $('bEyes').onclick=()=>{const r=indexedDB.open('suflyor',1);r.onupgradeneeded=()=>r.result.createObjectStore('v');
   r.onsuccess=()=>{const tx=r.result.transaction('v','readwrite');tx.objectStore('v').put(blob,'last');tx.oncomplete=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());location.href='eyes/?rec=1'}};
   r.onerror=()=>alert('Не получилось передать видео. Сохраните его и откройте в исправлении взгляда вручную.')};
+$('bRedo').onclick=()=>{$('done').classList.remove('on');rewind();ensureAC();ci=0;srStart();startRec()};
 $('bBack').onclick=()=>$('done').classList.remove('on');
 
 $('bEdit').onclick=()=>{if(rec)return;setPlay(false);$('edit').classList.add('on')};
