@@ -1,9 +1,9 @@
 import { FaceLandmarker, FilesetResolver } from './lib/vision_bundle.mjs';
-import { extract, gazeOf, buildTrack, trackAt, shiftFor, renderEyes } from './core.js';
+import { extract, gazeOf, buildTrack, trackAt, shiftFor, renderEyes, renderRef, refScore } from './core.js';
 
 const $ = id => document.getElementById(id);
 const v = $('src'), view = $('view'), vctx = view.getContext('2d');
-const S = { str: 95, tv: 0, tu: 0 };
+const S = { str: 95, tv: 0, tu: 0, meth: 'ref' };
 try { Object.assign(S, JSON.parse(localStorage.getItem('eyefix2') || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem('eyefix2', JSON.stringify(S)); } catch (e) {} };
 // Когда человек смотрит в камеру, центр радужки обычно чуть выше линии уголков глаз.
@@ -11,7 +11,7 @@ const V0 = -0.075;
 const params = () => ({ strength: S.str / 100, tv: V0 - S.tv * 0.01, tu: S.tu * 0.01 });
 
 let fl = null, W = 0, H = 0, lastTs = 0, prevVec = null, showAfter = true, url = null, outBlob = null;
-let cancel = false, busy = false, audio = null;
+let cancel = false, busy = false, audio = null, ref = null;
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 function err(m) { const e = $('err'); e.textContent = m || ''; e.classList.toggle('hide', !m); }
@@ -44,6 +44,17 @@ function detect(src) {
   el.oninput = () => { S[k] = +el.value; o.textContent = f(S[k]); save(); drawPreview(); };
 });
 $('bReset').onclick = () => { Object.assign(S, { str: 95, tv: 0, tu: 0 }); save(); ['sStr', 'sV', 'sU'].forEach(id => { $(id).value = S[{ sStr: 'str', sV: 'tv', sU: 'tu' }[id]]; $(id).dispatchEvent(new Event('input')); }); };
+const methUI = () => {
+  document.querySelectorAll('#meth button').forEach(x => x.classList.toggle('on', x.dataset.m === S.meth));
+  ['rV', 'rU'].forEach(id => $(id).classList.toggle('hide', S.meth === 'ref'));
+  show('refBox', S.meth === 'ref');
+};
+document.querySelectorAll('#meth button').forEach(b => b.onclick = () => { S.meth = b.dataset.m; save(); methUI(); drawPreview(); });
+methUI();
+$('bRef').onclick = async () => {
+  if (!prevVec) { err('На этом кадре глаза не найдены, выберите другой.'); return; }
+  vctx.drawImage(v, 0, 0, W, H); grabRef(prevVec, v.currentTime, true); err(''); drawPreview();
+};
 document.querySelectorAll('#cmp button').forEach(b => b.onclick = () => {
   showAfter = b.dataset.v === '1';
   document.querySelectorAll('#cmp button').forEach(x => x.classList.toggle('on', x === b));
@@ -85,8 +96,28 @@ async function loadVideo(f) {
   $('eta').textContent = 'Длина видео ' + fmt(d) + '. Обработка займёт примерно ' + mins + ' мин.' + (d > 300 ? ' Видео длинное: если телефон не справится, разрежьте его на части.' : '');
   $('pick').firstChild.textContent = '🎬 Выбрать другое видео';
   await modelReady;
+  ref = null; $('refNote').textContent = 'Ищу кадр, где вы смотрите в камеру…';
+  await autoRef();
   $('sPos').value = Math.round(Math.min(0.3, 1.5 / Math.max(d, 0.01)) * 1000);
   seekPreview();
+}
+// Эталон: кадр, где человек смотрит в камеру. Сохраняем картинку целиком и точки глаз.
+function grabRef(vec, t, manual) {
+  ref = { data: vctx.getImageData(0, 0, W, H).data.slice(), vec, t, manual };
+  $('refNote').textContent = 'Эталон: кадр ' + fmt(t) + (manual ? ' (выбран вами)' : ' (выбран автоматически: здесь взгляд ближе всего к камере)') + '.';
+}
+async function autoRef() {
+  const d = v.duration, n = Math.min(16, Math.max(6, Math.round(d * 2)));
+  let best = null;
+  for (let i = 0; i < n; i++) {
+    const t = Math.min(d - 0.05, 0.2 + (d - 0.3) * i / (n - 1));
+    await seekTo(t); vctx.drawImage(v, 0, 0, W, H);
+    const vec = detect(view); if (!vec) continue;
+    const sc = refScore(vec, params());
+    if (!best || sc < best.sc) best = { sc, t: v.currentTime, vec };
+  }
+  if (best) { await seekTo(best.t); vctx.drawImage(v, 0, 0, W, H); grabRef(detect(view) || best.vec, best.t, false); }
+  else $('refNote').textContent = 'Эталон не найден: глаза плохо видны. Попробуйте режим «Сдвиг зрачков».';
 }
 const fmt = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 
@@ -118,7 +149,10 @@ function drawPreview() {
   if (!prevVec) { $('found').textContent = fl ? 'На этом кадре глаза не найдены. Попробуйте другой кадр.' : ''; return; }
   const g = gazeOf(prevVec);
   $('found').textContent = g.open < 0.13 ? 'Глаза на этом кадре закрыты (моргание).' : 'Глаза найдены ✓';
-  if (showAfter) renderEyes(vctx, W, H, prevVec, shiftFor({ g, h: g }, params()));
+  if (showAfter) {
+    if (S.meth === 'ref') renderRef(vctx, W, H, prevVec, ref, params(), null);
+    else renderEyes(vctx, W, H, prevVec, shiftFor({ g, h: g }, params()));
+  }
   drawZoom();
 }
 // Крупный план глаз, чтобы было видно разницу «до/после».
@@ -222,10 +256,11 @@ async function run(type, playP) {
   v.pause(); v.playbackRate = 1;
   await seekTo(0);
   const P = params();
+  const mem = {};
   const paint = t => {
     vctx.drawImage(v, 0, 0, W, H);
     const st = trackAt(tr, t);
-    if (st) renderEyes(vctx, W, H, st.vec, shiftFor(st, P));
+    if (st) { if (S.meth === 'ref') renderRef(vctx, W, H, st.vec, ref, P, mem); else renderEyes(vctx, W, H, st.vec, shiftFor(st, P)); }
   };
   paint(0);
   const vs = view.captureStream ? view.captureStream(30) : null;

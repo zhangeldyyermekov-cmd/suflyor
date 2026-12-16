@@ -67,7 +67,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 </div>
 
 <section class="panel on" id="edit">
-  <h1>Суфлёр с камерой <span class="ver">версия 5</span></h1>
+  <h1>Суфлёр с камерой <span class="ver">версия 6</span></h1>
   <p class="note">Вставьте текст, настройте и нажмите «Готово». Текст виден только вам на экране, в видео он не попадает.</p>
   <textarea id="src" placeholder="Вставьте сюда свой текст…"></textarea>
   <h2>Режим</h2>
@@ -258,7 +258,10 @@ async function startRec(){
   if(S.voice){voiceSetup();vHist=[];vLast=performance.now();$('vdot').classList.add('on')}
   t0=Date.now();$('time').classList.add('on');$('rec').classList.add('on');
   timer=setInterval(()=>$('time').textContent=fmt((Date.now()-t0)/1000),500);
-  if(S.auto){if(atEnd())rewind();setPlay(true)}
+  if(S.auto){if(atEnd())rewind();
+    // 1,5 с смотрим в камеру: этот кадр станет эталоном для исправления взгляда
+    const c=$('cd');c.style.display='grid';c.style.fontSize='34px';c.textContent='👁 Смотрите в камеру';
+    setTimeout(()=>{c.style.display='none';c.style.fontSize='';if(rec)setPlay(true)},1500)}
   try{wake=await navigator.wakeLock.request('screen')}catch(e){}
 }
 function stopRec(){srStop();if(rec&&rec.state!=='inactive')rec.stop();setPlay(false)}

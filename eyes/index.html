@@ -53,10 +53,17 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
   <label class="r">Кадр<input type="range" id="sPos" min="0" max="1000" value="100"><output id="oPos"></output></label>
   <div class="seg" id="cmp"><button data-v="0">До</button><button data-v="1" class="on">После</button></div>
   <p class="note" id="found"></p>
+  <h2>Способ</h2>
+  <div class="seg" id="meth"><button data-m="ref">Эталон (сильнее)</button><button data-m="shift">Сдвиг зрачков</button></div>
+  <div id="refBox">
+    <p class="note">«Эталон» берёт ваши глаза вместе с веками с кадра, где вы смотрите прямо в камеру, и накладывает их на всё видео. Движения головы, свет и моргания учитываются. Совет: в начале записи 1–2 секунды смотрите прямо в камеру.</p>
+    <p class="note" id="refNote"></p>
+    <button class="b" id="bRef">📌 Этот кадр — эталон</button>
+  </div>
   <h2>Настройки</h2>
   <label class="r">Сила<input type="range" id="sStr" min="0" max="100" step="5"><output id="oStr"></output></label>
-  <label class="r">Выше / ниже<input type="range" id="sV" min="-10" max="10" step="1"><output id="oV"></output></label>
-  <label class="r">Левее / правее<input type="range" id="sU" min="-10" max="10" step="1"><output id="oU"></output></label>
+  <label class="r" id="rV">Выше / ниже<input type="range" id="sV" min="-10" max="10" step="1"><output id="oV"></output></label>
+  <label class="r" id="rU">Левее / правее<input type="range" id="sU" min="-10" max="10" step="1"><output id="oU"></output></label>
   <p class="note">Если после обработки кажется, что вы смотрите чуть мимо камеры, подвиньте «Выше / ниже» и сравните «До» и «После» на нескольких кадрах.</p>
   <div class="row"><button class="b go" id="bGo">✨ Исправить взгляд</button><button class="b" id="bReset">Сбросить</button></div>
   <p class="note" id="eta"></p>
@@ -80,6 +87,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 </section>
 
 <div class="tip"><b>Что важно знать</b><br>
+• Снимайте ближе: чем крупнее глаза в кадре, тем чище результат. Если лицо мелкое, исправление заметно слабее.<br>
 • Лучше всего работает, когда лицо крупно, хорошо освещено и смотрит почти прямо в камеру, а текст суфлёра у самой камеры.<br>
 • Обработка идёт примерно в 2–3 раза дольше самого видео. Минутное видео займёт 2–3 минуты. Рекомендуем ролики до 5 минут.<br>
 • Исправляется только положение зрачков. Если вы сильно опускали глаза, веки всё равно будут чуть прикрыты.<br>
