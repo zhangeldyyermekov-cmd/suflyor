@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Взгляд в камеру</title>
+<meta name="theme-color" content="#15151a">
+<style>
+:root{--acc:#ffd23f}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:#15151a;color:#fff;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{padding:calc(14px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}
+h1{font-size:26px;margin:0 0 6px}
+h2{font-size:18px;margin:22px 0 8px}
+a{color:var(--acc)}
+.note{color:#aaa;font-size:14px}
+.tip{background:#23232b;border-radius:12px;padding:10px 12px;margin:12px 0;font-size:14px;color:#ddd}
+.b{min-height:48px;border-radius:24px;border:0;background:#2c2c35;color:#fff;padding:0 18px;font:inherit;font-weight:600}
+.b:disabled{opacity:.45}
+.go{background:var(--acc);color:#000}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.hide{display:none!important}
+#pick{display:flex;align-items:center;justify-content:center;width:100%;min-height:64px;border-radius:16px;border:2px dashed #555;background:#0c0c10;color:#fff;font-weight:600;font-size:18px;margin:12px 0}
+#pick input{display:none}
+#stage{position:relative;margin-top:10px}
+#view{display:block;width:100%;max-height:62vh;object-fit:contain;border-radius:12px;background:#000}
+#zoom{display:block;width:100%;margin-top:8px;border-radius:12px;background:#000}
+#badge{position:absolute;left:10px;top:10px;background:rgba(0,0,0,.65);padding:2px 10px;border-radius:10px;font-size:14px;font-weight:600}
+label.r{display:grid;grid-template-columns:8.5em 1fr 3.2em;align-items:center;gap:10px;margin:8px 0}
+label.r output{text-align:right;color:var(--acc)}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.seg{display:flex;gap:8px;margin:10px 0}.seg button{flex:1;min-height:44px;border-radius:12px;border:1px solid #555;background:#0c0c10;color:#fff;font:inherit}.seg button.on{background:var(--acc);color:#000;border-color:var(--acc)}
+#prog{margin:14px 0}
+#bar{height:12px;border-radius:6px;background:#2c2c35;overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+#status{margin:8px 0;font-weight:600}
+#err{background:#4a1f22;border-radius:12px;padding:10px 12px;margin:12px 0}
+#res video{width:100%;max-height:62vh;border-radius:12px;background:#000}
+#src{position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none}
+</style>
+</head>
+<body>
+<h1>Взгляд в камеру</h1>
+<p class="note">Загрузите видео, и приложение подправит глаза: зрачки встанут ближе к центру и перестанут бегать при чтении текста. Всё делается прямо в телефоне, видео никуда не отправляется. <a href="../">← Суфлёр</a></p>
+
+<div id="load" class="note">Загружаю нейросеть для поиска глаз (≈19 МБ, только в первый раз)…</div>
+<div id="err" class="hide"></div>
+
+<label id="pick">🎬 Выбрать видео<input type="file" id="file" accept="video/*"></label>
+
+<section id="edit" class="hide">
+  <div id="stage"><canvas id="view"></canvas><div id="badge">После</div></div>
+  <canvas id="zoom" width="800" height="300"></canvas>
+  <label class="r">Кадр<input type="range" id="sPos" min="0" max="1000" value="100"><output id="oPos"></output></label>
+  <div class="seg" id="cmp"><button data-v="0">До</button><button data-v="1" class="on">После</button></div>
+  <p class="note" id="found"></p>
+  <h2>Настройки</h2>
+  <label class="r">Сила<input type="range" id="sStr" min="0" max="100" step="5"><output id="oStr"></output></label>
+  <label class="r">Выше / ниже<input type="range" id="sV" min="-10" max="10" step="1"><output id="oV"></output></label>
+  <label class="r">Левее / правее<input type="range" id="sU" min="-10" max="10" step="1"><output id="oU"></output></label>
+  <p class="note">Если после обработки кажется, что вы смотрите чуть мимо камеры, подвиньте «Выше / ниже» и сравните «До» и «После» на нескольких кадрах.</p>
+  <div class="row"><button class="b go" id="bGo">✨ Исправить взгляд</button><button class="b" id="bReset">Сбросить</button></div>
+  <p class="note" id="eta"></p>
+</section>
+
+<section id="work" class="hide">
+  <div id="prog"><div id="status"></div><div id="bar"><i></i></div></div>
+  <div class="tip"><b>Не блокируйте экран и не переключайтесь в другие приложения</b>, пока идёт обработка, иначе её придётся начать заново. Звука во время обработки не слышно, это нормально: он попадёт в готовое видео.</div>
+  <button class="b" id="bStop">Отменить</button>
+</section>
+
+<section id="res" class="hide">
+  <h2>Готово</h2>
+  <video id="out" controls playsinline></video>
+  <div class="row">
+    <button class="b go" id="bShare">Сохранить / Поделиться</button>
+    <button class="b" id="bSave">Скачать файл</button>
+    <button class="b" id="bAgain">Другое видео</button>
+  </div>
+  <p class="note">На iPhone: «Сохранить / Поделиться» → «Сохранить видео», и оно появится в Фото.</p>
+</section>
+
+<div class="tip"><b>Что важно знать</b><br>
+• Лучше всего работает, когда лицо крупно, хорошо освещено и смотрит почти прямо в камеру, а текст суфлёра у самой камеры.<br>
+• Обработка идёт примерно в 2–3 раза дольше самого видео. Минутное видео займёт 2–3 минуты. Рекомендуем ролики до 5 минут.<br>
+• Исправляется только положение зрачков. Если вы сильно опускали глаза, веки всё равно будут чуть прикрыты.<br>
+• В очках с бликами, при сильном повороте головы и в темноте глаза могут находиться плохо, тогда исправление просто отключается на этих кадрах.<br>
+• Возможны лёгкие артефакты у края радужки. Сравните «До» и «После» и при необходимости уменьшите силу.<br>
+• Готовое видео в разрешении до 1080p, звук сохраняется.</div>
+
+<video id="src" playsinline preload="auto"></video>
+<script type="module" src="app.js"></script>
+</body>
+</html>
