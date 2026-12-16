@@ -193,3 +193,78 @@ export function renderEyes(ctx, W, H, vec, sh) {
   }
   ctx.putImageData(img, x0, y0);
 }
+
+// ---------- Режим «Эталон»: глаза вместе с веками берутся с кадра, где человек смотрит в камеру ----------
+// ref = { data: Uint8ClampedArray (W*H*4), vec } — кадр-эталон и его точки.
+// p = { strength 0..1 }, mem — состояние между кадрами (сглаживание цвета).
+const EA = 0.66, EB = 0.46, EOFF = 0.03; // полуоси маски вокруг глаза (в ширинах глаза) и сдвиг вниз
+export function renderRef(ctx, W, H, vec, ref, p, mem) {
+  if (!ref || p.strength <= 0) return;
+  const cur = [eyeFrame(vec, 0), eyeFrame(vec, 1)], rf = [eyeFrame(ref.vec, 0), eyeFrame(ref.vec, 1)];
+  // поворот головы влево-вправо меняет соотношение ширин глаз; при сильном отличии от эталона ослабляем
+  const yaw = Math.abs(Math.log((cur[0].w / cur[1].w) / (rf[0].w / rf[1].w)));
+  const fyaw = 1 - smooth01(0.1, 0.25, yaw);
+  if (fyaw <= 0) return;
+  let x0 = W, y0 = H, x1 = 0, y1 = 0;
+  for (const f of cur) {
+    const R = f.w * (EA + 0.05);
+    x0 = Math.min(x0, f.mx - R); x1 = Math.max(x1, f.mx + R); y0 = Math.min(y0, f.my - R); y1 = Math.max(y1, f.my + R);
+  }
+  x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(W, Math.ceil(x1)); y1 = Math.min(H, Math.ceil(y1));
+  const bw = x1 - x0, bh = y1 - y0;
+  if (bw < 4 || bh < 4 || bw * bh > 900000) return;
+  const img = ctx.getImageData(x0, y0, bw, bh), out = img.data, rd = ref.data;
+  const c = [0, 0, 0];
+  const samp = (x, y) => {
+    x -= 0.5; y -= 0.5;
+    const ix = Math.max(0, Math.min(W - 2, Math.floor(x))), iy = Math.max(0, Math.min(H - 2, Math.floor(y)));
+    const fx = Math.max(0, Math.min(1, x - ix)), fy = Math.max(0, Math.min(1, y - iy));
+    const i00 = (iy * W + ix) * 4, i10 = i00 + 4, i01 = i00 + W * 4, i11 = i01 + 4;
+    for (let q = 0; q < 3; q++) c[q] = (rd[i00 + q] * (1 - fx) + rd[i10 + q] * fx) * (1 - fy) + (rd[i01 + q] * (1 - fx) + rd[i11 + q] * fx) * fy;
+  };
+  for (let k = 0; k < 2; k++) {
+    const f = cur[k], g = rf[k];
+    if (f.w < 6 || g.w < 6) continue;
+    // моргание: если глаз заметно прикрыт относительно эталона — показываем настоящий глаз
+    const fblink = smooth01(0.55 * g.open, 0.8 * g.open, f.open);
+    const s = p.strength * fyaw * fblink;
+    if (s <= 0.01) continue;
+    const sc = g.w / f.w;
+    const R = f.w * (EA + 0.05);
+    const ax0 = Math.max(x0, Math.floor(f.mx - R)), ax1 = Math.min(x1, Math.ceil(f.mx + R));
+    const ay0 = Math.max(y0, Math.floor(f.my - R)), ay1 = Math.min(y1, Math.ceil(f.my + R));
+    // 1) выравнивание цвета/яркости по кольцу кожи вокруг глаза
+    let sc0 = 0, sc1 = 0, sc2 = 0, sr0 = 0, sr1 = 0, sr2 = 0, n = 0;
+    const pass = (apply, gain) => {
+      for (let y = ay0; y < ay1; y++) for (let x = ax0; x < ax1; x++) {
+        const dx = x + 0.5 - f.mx, dy = y + 0.5 - f.my;
+        const a = (dx * f.ex + dy * f.ey) / f.w, b = (-dx * f.ey + dy * f.ex) / f.w;
+        const rr = Math.sqrt((a / EA) ** 2 + ((b - EOFF) / EB) ** 2);
+        if (rr >= 1) continue;
+        const qx = g.mx + (a * g.ex - b * g.ey) * g.w, qy = g.my + (a * g.ey + b * g.ex) * g.w;
+        samp(qx, qy);
+        const i = ((y - y0) * bw + (x - x0)) * 4;
+        if (!apply) {
+          if (rr > 0.7) { sc0 += out[i]; sc1 += out[i + 1]; sc2 += out[i + 2]; sr0 += c[0]; sr1 += c[1]; sr2 += c[2]; n++; }
+          continue;
+        }
+        const wgt = (1 - smooth01(0.6, 1.0, rr)) * s;
+        out[i] += (c[0] * gain[0] - out[i]) * wgt; out[i + 1] += (c[1] * gain[1] - out[i + 1]) * wgt; out[i + 2] += (c[2] * gain[2] - out[i + 2]) * wgt;
+      }
+    };
+    pass(false);
+    const cl = x => Math.max(0.7, Math.min(1.4, x));
+    let gain = n > 10 ? [cl(sc0 / Math.max(1, sr0)), cl(sc1 / Math.max(1, sr1)), cl(sc2 / Math.max(1, sr2))] : [1, 1, 1];
+    const key = 'g' + k;
+    if (mem) { if (mem[key]) gain = gain.map((v, q) => mem[key][q] * 0.8 + v * 0.2); mem[key] = gain; }
+    pass(true, gain);
+    void sc;
+  }
+  ctx.putImageData(img, x0, y0);
+}
+
+// Насколько кадр подходит в эталоны: глаза открыты и взгляд близко к «в камеру».
+export function refScore(vec, p) {
+  const g = gazeOf(vec);
+  return Math.abs(g.u - p.tu) + Math.abs(g.v - p.tv) * 1.5 + (g.open < 0.2 ? 1 : 0);
+}
