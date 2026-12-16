@@ -32,6 +32,8 @@ button,input,textarea,select{font:inherit}
 #time{position:fixed;right:14px;top:calc(var(--ph,42%) + 10px);background:#ff3b30;padding:2px 10px;border-radius:12px;font-weight:700;display:none}
 #time.on{display:block}
 #vdot{position:fixed;left:14px;top:calc(var(--ph,42%) + 12px);width:14px;height:14px;border-radius:50%;background:#555;display:none;box-shadow:0 0 6px #000}#vdot.on{display:block}#vdot.talk{background:#34c759}
+#vmeter{position:fixed;left:34px;top:calc(var(--ph,42%) + 15px);width:90px;height:8px;border-radius:4px;background:rgba(255,255,255,.25);display:none;overflow:visible}#vdot.on+#vmeter{display:block}#vlev{height:100%;width:0;border-radius:4px;background:#34c759}#vthr{position:absolute;top:-3px;width:2px;height:14px;background:#fff}#vmeter.bad{background:#ff3b30}
+.ver{font-size:12px;color:#777;font-weight:400}
 #cd{position:fixed;inset:0;display:none;place-items:center;font-size:120px;font-weight:800;text-shadow:0 4px 20px #000;pointer-events:none}
 .panel{position:fixed;inset:0;background:#15151a;overflow:auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));display:none;z-index:5}
 .panel.on{display:block}
@@ -54,7 +56,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 <video id="cam" playsinline autoplay muted></video>
 <div id="prompt"><div id="view"><div id="txt"></div></div><div id="chunk"></div><div id="guide"></div></div>
 <div id="time">00:00</div>
-<div id="vdot" title="Голос"></div>
+<div id="vdot" title="Голос"></div><div id="vmeter"><div id="vlev"></div><div id="vthr"></div></div>
 <div id="cd"></div>
 <div id="err"></div>
 <div id="bar">
@@ -65,7 +67,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 </div>
 
 <section class="panel on" id="edit">
-  <h1>Суфлёр с камерой</h1>
+  <h1>Суфлёр с камерой <span class="ver">версия 5</span></h1>
   <p class="note">Вставьте текст, настройте и нажмите «Готово». Текст виден только вам на экране, в видео он не попадает.</p>
   <textarea id="src" placeholder="Вставьте сюда свой текст…"></textarea>
   <h2>Режим</h2>
@@ -159,13 +161,22 @@ function voiceSetup(){
     const src=vAC.createMediaStreamSource(stream);vAn=vAC.createAnalyser();vAn.fftSize=1024;src.connect(vAn);vBuf=new Float32Array(vAn.fftSize);
   }catch(e){vAn=null}
 }
+// Фоновый шум = нижние 20% громкости за последние ~4 с (на улице шум выше, порог поднимается сам).
+let vHist=[],vSm=0;
 function talking(t){
-  if(!S.voice||!vAn)return true;
+  if(!S.voice)return true;
+  if(!vAn){$('vmeter').classList.add('bad');return true}
   vAn.getFloatTimeDomainData(vBuf);let s=0;for(let i=0;i<vBuf.length;i++)s+=vBuf[i]*vBuf[i];const rms=Math.sqrt(s/vBuf.length);
-  if(rms<vNoise*2)vNoise=vNoise*0.995+rms*0.005; // медленно подстраиваемся под фоновый шум
-  const thr=Math.max(0.004,vNoise*(1.2+(11-S.sens)*0.45));
-  if(rms>thr)vLast=t;
-  const on=t-vLast<550;$('vdot').classList.toggle('talk',on);return on;
+  vSm=vSm*0.6+rms*0.4;
+  vHist.push(vSm);if(vHist.length>240)vHist.shift();
+  const so=vHist.slice().sort((a,b)=>a-b);vNoise=so[Math.floor(so.length*0.2)]||0;
+  const thr=Math.max(0.002,vNoise*(1.4+(11-S.sens)*0.35)+0.001);
+  if(vSm>thr)vLast=t;
+  const on=t-vLast<600;$('vdot').classList.toggle('talk',on);
+  const sc=v=>Math.min(100,Math.sqrt(v/0.25)*100);
+  $('vlev').style.width=sc(vSm)+'%';$('vthr').style.left=sc(thr)+'%';
+  $('vmeter').classList.toggle('bad',vHist.length>60&&so[so.length-1]<1e-5);
+  return on;
 }
 // Следование за словами: распознаём речь и ищем услышанное в тексте немного впереди.
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -244,7 +255,7 @@ async function startRec(){
   rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
   rec.onstop=finish;
   rec.start(1000);
-  if(S.voice){voiceSetup();vLast=performance.now();$('vdot').classList.add('on')}
+  if(S.voice){voiceSetup();vHist=[];vLast=performance.now();$('vdot').classList.add('on')}
   t0=Date.now();$('time').classList.add('on');$('rec').classList.add('on');
   timer=setInterval(()=>$('time').textContent=fmt((Date.now()-t0)/1000),500);
   if(S.auto){if(atEnd())rewind();setPlay(true)}
