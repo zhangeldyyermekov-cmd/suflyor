@@ -92,9 +92,9 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
   <h1>Видео готово</h1>
   <video id="out" controls playsinline></video>
   <div class="row">
+    <button class="b go" id="bShare" style="width:100%;min-height:56px;font-size:18px">📥 Сохранить в Фото</button>
     <button class="b go" id="bEyes">👁 Исправить взгляд</button>
-    <button class="b" id="bSave">Сохранить видео</button>
-    <button class="b" id="bShare">Поделиться</button>
+    <button class="b" id="bSave">Скачать файл</button>
     <button class="b" id="bBack">Назад к камере</button>
   </div>
   <p class="note">«Исправить взгляд» откроет это видео в исправлении взгляда: зрачки встанут к центру и перестанут бегать при чтении.</p>
@@ -196,13 +196,13 @@ function finish(){
   rec=null;try{wake&&wake.release()}catch(e){}
   blob=new Blob(chunks,{type});
   $('out').src=URL.createObjectURL(blob);
-  $('saveNote').textContent=/iPhone|iPad/.test(navigator.userAgent)?'На iPhone: «Поделиться» → «Сохранить видео», чтобы оно попало в Фото.':'Файл сохранится в «Загрузки».';
+  $('saveNote').textContent=/iPhone|iPad/.test(navigator.userAgent)?'Нажмите «Сохранить в Фото», затем в появившемся меню «Сохранить видео». Видео появится в приложении Фото.':'Файл сохранится в «Загрузки».';
   $('done').classList.add('on');
 }
 $('rec').onclick=()=>rec?stopRec():startRec();
 const fname=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return 'video-'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+'.'+(blob.type.includes('mp4')?'mp4':'webm')};
 $('bSave').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fname();document.body.appendChild(a);a.click();a.remove()};
-$('bShare').onclick=async()=>{try{const f=new File([blob],fname(),{type:blob.type});if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});else $('bSave').click()}catch(e){}};
+$('bShare').onclick=async()=>{const f=new File([blob],fname(),{type:blob.type.split(';')[0]});if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(e){if(e.name!=='AbortError')$('bSave').click()}}else $('bSave').click()};
 // Передаём записанное видео на страницу исправления взгляда через IndexedDB (тот же сайт).
 $('bEyes').onclick=()=>{const r=indexedDB.open('suflyor',1);r.onupgradeneeded=()=>r.result.createObjectStore('v');
   r.onsuccess=()=>{const tx=r.result.transaction('v','readwrite');tx.objectStore('v').put(blob,'last');tx.oncomplete=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());location.href='eyes/?rec=1'}};
