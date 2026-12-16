@@ -14,8 +14,13 @@ button,input,textarea,select{font:inherit}
 #cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#111}
 #cam.mir{transform:scaleX(-1)}
 #prompt{position:fixed;left:0;right:0;top:0;height:var(--ph,42%);padding-top:env(safe-area-inset-top);background:rgba(0,0,0,var(--bgA));overflow:hidden;touch-action:none}
-#txt{position:absolute;left:0;right:0;top:0;padding:0 max(18px,env(safe-area-inset-right)) 0 max(18px,env(safe-area-inset-left));font-size:var(--fs);line-height:1.3;font-weight:600;white-space:pre-wrap;text-shadow:0 2px 6px rgba(0,0,0,.8);will-change:transform}
-#txt.mir{transform-origin:center}
+#view{position:absolute;inset:0;-webkit-mask-image:var(--mask,none);mask-image:var(--mask,none)}
+#txt{position:absolute;left:50%;top:0;width:var(--cw,100%);margin-left:calc(var(--cw,100%) / -2);padding:0 14px;text-align:var(--ta,left);font-size:var(--fs);line-height:1.3;font-weight:600;white-space:pre-wrap;text-shadow:0 2px 6px rgba(0,0,0,.8);will-change:transform}
+#chunk{position:absolute;left:8px;right:8px;top:env(safe-area-inset-top);height:60%;display:none;align-items:center;justify-content:center;text-align:center;font-size:calc(var(--fs) * 1.25);font-weight:700;line-height:1.2;text-shadow:0 2px 6px rgba(0,0,0,.8)}
+.words #txt,.words #guide{display:none}.words #chunk{display:flex}
+.seg{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.seg button{flex:1;min-height:44px;border-radius:12px;border:1px solid #555;background:#0c0c10;color:#fff}.seg button.on{background:var(--acc);color:#000;border-color:var(--acc)}
+.tip{background:#23232b;border-radius:12px;padding:10px 12px;margin:12px 0;font-size:14px;color:#ddd}
+.hide{display:none!important}
 #guide{position:absolute;left:0;right:0;top:28%;border-top:2px dashed rgba(255,210,63,.55);pointer-events:none}
 #guide::before{content:"";position:absolute;left:4px;top:-9px;border:8px solid transparent;border-left:12px solid var(--acc)}
 #bar{position:fixed;left:0;right:0;bottom:0;padding:12px 14px calc(14px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;gap:10px;background:linear-gradient(transparent,rgba(0,0,0,.7))}
@@ -46,7 +51,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 </head>
 <body>
 <video id="cam" playsinline autoplay muted></video>
-<div id="prompt"><div id="txt"></div><div id="guide"></div></div>
+<div id="prompt"><div id="view"><div id="txt"></div></div><div id="chunk"></div><div id="guide"></div></div>
 <div id="time">00:00</div>
 <div id="cd"></div>
 <div id="err"></div>
@@ -61,11 +66,20 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
   <h1>Суфлёр с камерой</h1>
   <p class="note">Вставьте текст, настройте и нажмите «Готово». Текст виден только вам на экране, в видео он не попадает.</p>
   <textarea id="src" placeholder="Вставьте сюда свой текст…"></textarea>
+  <h2>Режим</h2>
+  <div class="seg" id="mode"><button data-m="scroll">Прокрутка</button><button data-m="words">По словам у камеры</button></div>
+  <p class="note" id="modeNote"></p>
+  <div class="tip"><b>Чтобы чтение было незаметнее:</b><br>• держите телефон подальше, на вытянутой руке или на штативе в 60–100 см: чем дальше экран, тем меньше двигаются глаза;<br>• сделайте колонку узкой (30–45%) и выровняйте по центру, тогда взгляд почти не ходит влево-вправо;<br>• режим «По словам» показывает 2–4 слова прямо под камерой, это самый незаметный вариант;<br>• текст не должен быть крупнее, чем нужно, чтобы читать без напряжения;<br>• иногда отводите взгляд и делайте паузы, как в живой речи.</div>
   <h2>Настройки</h2>
-  <label class="r">Скорость<input type="range" id="sSpeed" min="5" max="200" step="5"><output id="oSpeed"></output></label>
+  <label class="r" id="rSpeed">Скорость<input type="range" id="sSpeed" min="5" max="200" step="5"><output id="oSpeed"></output></label>
+  <label class="r" id="rWpm">Слов в минуту<input type="range" id="sWpm" min="60" max="260" step="10"><output id="oWpm"></output></label>
+  <label class="r" id="rN">Слов за раз<input type="range" id="sN" min="1" max="5" step="1"><output id="oN"></output></label>
+  <label class="r" id="rCw">Ширина колонки<input type="range" id="sCw" min="25" max="100" step="5"><output id="oCw"></output></label>
   <label class="r">Размер шрифта<input type="range" id="sFont" min="18" max="80" step="1"><output id="oFont"></output></label>
   <label class="r">Фон под текстом<input type="range" id="sBg" min="0" max="95" step="5"><output id="oBg"></output></label>
   <label class="r">Высота поля<input type="range" id="sH" min="20" max="80" step="5"><output id="oH"></output></label>
+  <label class="chk" id="rCenter"><input type="checkbox" id="cCenter">Текст по центру</label>
+  <label class="chk" id="rFocus"><input type="checkbox" id="cFocus">Затемнять всё, кроме текущих строк</label>
   <label class="chk"><input type="checkbox" id="cAuto">Прокрутка стартует вместе с записью</label>
   <label class="chk"><input type="checkbox" id="cCount">Обратный отсчёт 3 секунды</label>
   <label class="chk"><input type="checkbox" id="cMir">Зеркалить превью фронтальной камеры</label>
@@ -88,42 +102,55 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 {
 const $=id=>document.getElementById(id);
 const cam=$('cam'),txt=$('txt'),prompt=$('prompt'),root=document.documentElement;
-const S={text:'',speed:40,font:34,bg:55,h:42,auto:true,count:true,mir:true};
+const S={text:'',speed:40,font:34,bg:55,h:42,auto:true,count:true,mir:true,mode:'scroll',wpm:130,n:3,cw:55,center:true,focus:true};
 try{Object.assign(S,JSON.parse(localStorage.getItem('suflyor')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('suflyor',JSON.stringify(S))}catch(e){}};
 if(!S.text)S.text='Привет! Это пример текста для суфлёра.\n\nВставьте свой текст через кнопку «Текст». Он будет плавно прокручиваться у верхнего края экрана, рядом с камерой, чтобы взгляд оставался почти в объективе.\n\nСкорость, размер шрифта и прозрачность фона можно поменять в настройках.';
 
-let pos=0,playing=false,last=0,facing='user',stream=null,rec=null,chunks=[],t0=0,timer=null,blob=null,wake=null;
+let words=[],wi=0,wt=0,pos=0,playing=false,last=0,facing='user',stream=null,rec=null,chunks=[],t0=0,timer=null,blob=null,wake=null;
 
 function apply(){
   root.style.setProperty('--fs',S.font+'px');
   root.style.setProperty('--bgA',S.bg/100);
   root.style.setProperty('--ph',S.h+'%');
   $('oSpeed').textContent=S.speed;$('oFont').textContent=S.font;$('oBg').textContent=S.bg+'%';$('oH').textContent=S.h+'%';
-  txt.textContent=S.text;
+  root.style.setProperty('--cw',S.cw+'%');$('oCw').textContent=S.cw+'%';
+  root.style.setProperty('--ta',S.center?'center':'left');
+  $('oWpm').textContent=S.wpm;$('oN').textContent=S.n;
+  const w=S.mode==='words';prompt.classList.toggle('words',w);
+  document.querySelectorAll('#mode button').forEach(b=>b.classList.toggle('on',b.dataset.m===S.mode));
+  ['rSpeed','rCw','rCenter','rFocus'].forEach(id=>$(id).classList.toggle('hide',w));
+  ['rWpm','rN'].forEach(id=>$(id).classList.toggle('hide',!w));
+  $('modeNote').textContent=w?'Текст появляется по нескольку слов прямо под камерой. Глаза почти не двигаются.':'Текст плавно едет вверх. Читайте строку у жёлтой стрелки.';
+  root.style.setProperty('--mask',S.focus?'linear-gradient(to bottom,rgba(0,0,0,.25) 0%,#000 18%,#000 48%,rgba(0,0,0,.25) 75%)':'none');
+  txt.textContent=S.text;words=S.text.split(/\s+/).filter(Boolean);if(wi>=words.length)wi=0;
   cam.classList.toggle('mir',S.mir&&facing==='user');
   draw();
 }
-[['sSpeed','speed'],['sFont','font'],['sBg','bg'],['sH','h']].forEach(([id,k])=>{const el=$(id);el.value=S[k];el.oninput=()=>{S[k]=+el.value;apply();save()}});
-[['cAuto','auto'],['cCount','count'],['cMir','mir']].forEach(([id,k])=>{const el=$(id);el.checked=S[k];el.onchange=()=>{S[k]=el.checked;apply();save()}});
+[['sSpeed','speed'],['sFont','font'],['sBg','bg'],['sH','h'],['sWpm','wpm'],['sN','n'],['sCw','cw']].forEach(([id,k])=>{const el=$(id);el.value=S[k];el.oninput=()=>{S[k]=+el.value;apply();save()}});
+[['cAuto','auto'],['cCount','count'],['cMir','mir'],['cCenter','center'],['cFocus','focus']].forEach(([id,k])=>{const el=$(id);el.checked=S[k];el.onchange=()=>{S[k]=el.checked;apply();save()}});
 $('src').value=S.text;
-$('src').oninput=e=>{S.text=e.target.value;txt.textContent=S.text;save()};
+$('src').oninput=e=>{S.text=e.target.value;save()};
+document.querySelectorAll('#mode button').forEach(b=>b.onclick=()=>{S.mode=b.dataset.m;save();apply()});
 
 function startY(){return prompt.clientHeight*0.28}
 function maxPos(){return txt.scrollHeight}
-function draw(){txt.style.transform='translateY('+(startY()-pos)+'px)'}
+function draw(){txt.style.transform='translateY('+(startY()-pos)+'px)';$('chunk').textContent=words.slice(wi,wi+S.n).join(' ')}
+const atEnd=()=>S.mode==='words'?wi>=words.length-S.n:pos>=maxPos();
+function chunkDur(){const c=words.slice(wi,wi+S.n);let d=c.length*60/S.wpm;const l=c[c.length-1]||'';if(/[.!?…]$/.test(l))d+=.45;else if(/[,;:—–-]$/.test(l))d+=.2;return d}
 function loop(t){
-  if(playing){const dt=last?(t-last)/1000:0;pos+=S.speed*dt*(S.font/34);if(pos>=maxPos()){pos=maxPos();setPlay(false)}draw()}
+  if(playing){const dt=last?(t-last)/1000:0;if(S.mode==='words'){wt+=dt;if(wt>=chunkDur()){wt=0;if(atEnd())setPlay(false);else{wi+=S.n;draw()}}}else{pos+=S.speed*dt*(S.font/34);if(pos>=maxPos()){pos=maxPos();setPlay(false)}draw()}}
   last=t;requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
 function setPlay(v){playing=v;last=0;$('bPlay').textContent=v?'❚❚ Пауза':'▶ Текст'}
-$('bPlay').onclick=()=>{if(pos>=maxPos())pos=0;setPlay(!playing)};
+const rewind=()=>{pos=0;wi=0;wt=0;draw()};
+$('bPlay').onclick=()=>{if(atEnd())rewind();setPlay(!playing)};
 
 // tap = pause, drag = scroll
-let dragY=null,moved=false,startPos=0;
-prompt.addEventListener('pointerdown',e=>{dragY=e.clientY;moved=false;startPos=pos;prompt.setPointerCapture(e.pointerId)});
-prompt.addEventListener('pointermove',e=>{if(dragY===null)return;const d=dragY-e.clientY;if(Math.abs(d)>6)moved=true;if(moved){pos=Math.max(0,Math.min(maxPos(),startPos+d));draw()}});
+let dragY=null,moved=false,startPos=0,startWi=0;
+prompt.addEventListener('pointerdown',e=>{dragY=e.clientY;moved=false;startPos=pos;startWi=wi;prompt.setPointerCapture(e.pointerId)});
+prompt.addEventListener('pointermove',e=>{if(dragY===null)return;const d=dragY-e.clientY;if(Math.abs(d)>6)moved=true;if(moved){if(S.mode==='words'){wi=Math.max(0,Math.min(words.length-1,startWi+Math.round(d/40)*S.n));wt=0}else pos=Math.max(0,Math.min(maxPos(),startPos+d));draw()}});
 prompt.addEventListener('pointerup',()=>{if(!moved)setPlay(!playing);dragY=null});
 
 function showErr(m){const e=$('err');e.textContent=m;e.style.display=m?'block':'none'}
@@ -156,7 +183,7 @@ async function startRec(){
   rec.start(1000);
   t0=Date.now();$('time').classList.add('on');$('rec').classList.add('on');
   timer=setInterval(()=>$('time').textContent=fmt((Date.now()-t0)/1000),500);
-  if(S.auto){if(pos>=maxPos())pos=0;setPlay(true)}
+  if(S.auto){if(atEnd())rewind();setPlay(true)}
   try{wake=await navigator.wakeLock.request('screen')}catch(e){}
 }
 function stopRec(){if(rec&&rec.state!=='inactive')rec.stop();setPlay(false)}
@@ -177,7 +204,7 @@ $('bBack').onclick=()=>$('done').classList.remove('on');
 
 $('bEdit').onclick=()=>{if(rec)return;setPlay(false);$('edit').classList.add('on')};
 $('bDone').onclick=()=>{$('edit').classList.remove('on');apply();if(!stream)startCam()};
-$('bTop').onclick=()=>{pos=0;draw()};
+$('bTop').onclick=rewind;
 addEventListener('resize',draw);
 apply();
 }
