@@ -48,7 +48,8 @@ export function gazeOf(vec) {
   return { u: (a.u * wa + b.u * wb) / s, v: (a.v * wa + b.v * wb) / s, open: Math.min(a.open, b.open) };
 }
 
-export const OPEN_MIN = 0.13;   // ниже — глаз почти закрыт (моргание), не трогаем
+export const OPEN_MIN = 0.13;
+export const GAIN = 2.2;   // ниже — глаз почти закрыт (моргание), не трогаем
 const smooth01 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // Строит трек по выборкам [{t, vec|null}] после первого прохода.
@@ -111,7 +112,9 @@ export function shiftFor(st, p) {
   const uo = (1 - s) * st.h.u + s * p.tu, vo = (1 - s) * st.h.v + s * p.tv;
   const cl = (x, m) => Math.max(-m, Math.min(m, x));
   const fade = smooth01(OPEN_MIN, OPEN_MIN * 1.6, st.g.open);
-  return { du: cl(uo - st.g.u, 0.22) * fade, dv: cl(vo - st.g.v, 0.12) * fade };
+  // Нейросеть занижает движения радужки примерно вдвое (проверено на тестах), поэтому усиливаем.
+  const G = p.gain || GAIN;
+  return { du: cl((uo - st.g.u) * G, 0.22) * fade, dv: cl((vo - st.g.v) * G, 0.12) * fade };
 }
 
 // Знаковое расстояние до многоугольника (плюс — внутри).

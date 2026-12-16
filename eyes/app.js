@@ -3,9 +3,9 @@ import { extract, gazeOf, buildTrack, trackAt, shiftFor, renderEyes } from './co
 
 const $ = id => document.getElementById(id);
 const v = $('src'), view = $('view'), vctx = view.getContext('2d');
-const S = { str: 85, tv: 0, tu: 0 };
-try { Object.assign(S, JSON.parse(localStorage.getItem('eyefix') || '{}')); } catch (e) {}
-const save = () => { try { localStorage.setItem('eyefix', JSON.stringify(S)); } catch (e) {} };
+const S = { str: 95, tv: 0, tu: 0 };
+try { Object.assign(S, JSON.parse(localStorage.getItem('eyefix2') || '{}')); } catch (e) {}
+const save = () => { try { localStorage.setItem('eyefix2', JSON.stringify(S)); } catch (e) {} };
 // Когда человек смотрит в камеру, центр радужки обычно чуть выше линии уголков глаз.
 const V0 = -0.075;
 const params = () => ({ strength: S.str / 100, tv: V0 - S.tv * 0.01, tu: S.tu * 0.01 });
@@ -43,7 +43,7 @@ function detect(src) {
   el.value = S[k]; o.textContent = f(S[k]);
   el.oninput = () => { S[k] = +el.value; o.textContent = f(S[k]); save(); drawPreview(); };
 });
-$('bReset').onclick = () => { Object.assign(S, { str: 85, tv: 0, tu: 0 }); save(); ['sStr', 'sV', 'sU'].forEach(id => { $(id).value = S[{ sStr: 'str', sV: 'tv', sU: 'tu' }[id]]; $(id).dispatchEvent(new Event('input')); }); };
+$('bReset').onclick = () => { Object.assign(S, { str: 95, tv: 0, tu: 0 }); save(); ['sStr', 'sV', 'sU'].forEach(id => { $(id).value = S[{ sStr: 'str', sV: 'tv', sU: 'tu' }[id]]; $(id).dispatchEvent(new Event('input')); }); };
 document.querySelectorAll('#cmp button').forEach(b => b.onclick = () => {
   showAfter = b.dataset.v === '1';
   document.querySelectorAll('#cmp button').forEach(x => x.classList.toggle('on', x === b));
