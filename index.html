@@ -196,7 +196,7 @@ function finish(){
   rec=null;try{wake&&wake.release()}catch(e){}
   blob=new Blob(chunks,{type});
   $('out').src=URL.createObjectURL(blob);
-  $('saveNote').textContent=/iPhone|iPad/.test(navigator.userAgent)?'Нажмите «Сохранить в Фото», затем в появившемся меню «Сохранить видео». Видео появится в приложении Фото.':'Файл сохранится в «Загрузки».';
+  $('saveNote').textContent=/iPhone|iPad/.test(navigator.userAgent)?'Нажмите «Сохранить в Фото». В меню вверху будут приложения (WhatsApp и др.), их пропустите: прокрутите меню вниз и выберите «Сохранить видео». Видео появится в Фото.':'Файл сохранится в «Загрузки».';
   $('done').classList.add('on');
 }
 $('rec').onclick=()=>rec?stopRec():startRec();
