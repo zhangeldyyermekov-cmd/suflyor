@@ -69,7 +69,7 @@ document.body.appendChild(sec);
 
 const bOpen=document.createElement('button');bOpen.className='b go';bOpen.id='bSubs';bOpen.textContent='💬 Добавить субтитры';bOpen.style.cssText='width:100%;min-height:52px;font-size:17px';
 const up=document.createElement('div');up.className='row';
-up.innerHTML='<button class="b" id="bUpSubs" style="width:100%;min-height:52px">🎬 Субтитры к готовому видео</button><input type="file" id="sbFile" accept="video/*" class="hide">';
+up.innerHTML='<button class="b" id="bUpSubs" style="width:100%;min-height:52px">🎬 Субтитры к видео из галереи</button><input type="file" id="sbFile" accept="video/*" class="hide">';
 const dn=$('bDone').closest('.row');dn.parentNode.insertBefore(up,dn.nextSibling);
 $('bUpSubs').onclick=()=>$('sbFile').click();
 $('sbFile').onchange=e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
