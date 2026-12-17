@@ -68,7 +68,7 @@ details{margin-top:18px}summary{min-height:44px;display:flex;align-items:center;
 </div>
 
 <section class="panel on" id="edit">
-  <h1>Суфлёр с камерой <span class="ver">версия 7 · тест</span></h1>
+  <h1>Суфлёр с камерой <span class="ver">версия 8 · тест</span></h1>
   <p class="note">Вставьте текст и нажмите «Готово». В видео текст не попадает.</p>
   <textarea id="src" placeholder="Вставьте сюда свой текст…"></textarea>
   <h2>Режим</h2>
@@ -320,6 +320,7 @@ $('bShare').onclick=async()=>{const f=new File([blob],fname(),{type:blob.type.sp
 // Передаём записанное видео на страницу исправления взгляда через IndexedDB (тот же сайт).
 $('bRedo').onclick=()=>{$('done').classList.remove('on');rewind();ensureAC();ci=0;srStart();startRec()};
 $('bBack').onclick=()=>$('done').classList.remove('on');
+window.SUF={blob:()=>blob,setBlob:b=>{blob=b;$('out').src=URL.createObjectURL(b)},text:()=>S.text};
 
 $('bEdit').onclick=()=>{if(rec)return;setPlay(false);$('edit').classList.add('on')};
 $('bDone').onclick=()=>{$('edit').classList.remove('on');apply();if(!stream)startCam()};
@@ -328,5 +329,6 @@ addEventListener('resize',draw);
 apply();
 }
 </script>
+<script src="subs.js?v=8"></script>
 </body>
 </html>
