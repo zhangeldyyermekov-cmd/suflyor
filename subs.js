@@ -3,7 +3,7 @@
 (()=>{
 const $=id=>document.getElementById(id);
 const KEY='suflyor_el_key',PREF='suflyor_subs';
-const P={style:1,lang:'auto',bgOn:false,bgA:60};
+const P={style:1,lang:'auto',bgOn:false,bgA:60,noFill:true};
 try{Object.assign(P,JSON.parse(localStorage.getItem(PREF)||'{}'))}catch(e){}
 const saveP=()=>{try{localStorage.setItem(PREF,JSON.stringify(P))}catch(e){}};
 
@@ -50,6 +50,7 @@ sec.innerHTML=`
 <label class="chk"><input type="checkbox" id="sbBgOn">Фон под субтитрами</label>
 <label class="r" id="sbBgR">Насколько тёмный<input type="range" id="sbBgA" min="20" max="95" step="5"><output id="sbBgO"></output></label>
 <canvas id="sbPrev" style="display:block;width:60%;margin:8px auto;border-radius:12px;background:#333"></canvas>
+<label class="chk"><input type="checkbox" id="sbNoFill">Убирать «э», «а», «ммм» и другие звуки-паразиты</label>
 <label class="chk"><input type="checkbox" id="sbUseTxt">Сверять с текстом суфлёра (если читали по нему)</label>
 <h2>Язык речи</h2>
 <div class="seg" id="sbLang"><button data-l="auto">Авто</button><button data-l="kk">Қазақша</button><button data-l="ru">Русский</button><button data-l="en">English</button></div>
@@ -90,7 +91,8 @@ const SAMPLE={1:'Сәлем!',2:'ПРИВЕТ!',3:'Қазақша',4:'Бұл ө�
 Object.entries(ST).forEach(([n,s])=>{const b=document.createElement('button');b.dataset.s=n;
   b.innerHTML=`<span style="font:${s.font.replace('{px}',20)};${s.hl?'color:'+s.hl:''}">${n}. ${SAMPLE[n]}</span><small>${s.name}</small>`;
   b.onclick=()=>{P.style=+n;saveP();stlUI()};$('sbStl').appendChild(b)});
-function stlUI(){$('sbUseTxt').checked=useTxt;$('sbBgOn').checked=P.bgOn;$('sbBgA').value=P.bgA;$('sbBgO').textContent=P.bgA+'%';$('sbBgR').classList.toggle('hide',!P.bgOn);preview();sec.querySelectorAll('#sbStl button').forEach(b=>b.classList.toggle('on',+b.dataset.s===P.style));sec.querySelectorAll('#sbLang button').forEach(b=>b.classList.toggle('on',b.dataset.l===P.lang))}
+function stlUI(){$('sbNoFill').checked=P.noFill;$('sbUseTxt').checked=useTxt;$('sbBgOn').checked=P.bgOn;$('sbBgA').value=P.bgA;$('sbBgO').textContent=P.bgA+'%';$('sbBgR').classList.toggle('hide',!P.bgOn);preview();sec.querySelectorAll('#sbStl button').forEach(b=>b.classList.toggle('on',+b.dataset.s===P.style));sec.querySelectorAll('#sbLang button').forEach(b=>b.classList.toggle('on',b.dataset.l===P.lang))}
+$('sbNoFill').onchange=e=>{P.noFill=e.target.checked;saveP()};
 $('sbUseTxt').onchange=e=>{useTxt=e.target.checked};
 $('sbBgOn').onchange=e=>{P.bgOn=e.target.checked;saveP();stlUI()};
 $('sbBgA').oninput=e=>{P.bgA=+e.target.value;saveP();stlUI()};
@@ -109,7 +111,10 @@ bOpen.onclick=()=>{
 const norm=w=>w.toLowerCase().replace(/ё/g,'е').replace(/[^\p{L}\p{N}]/gu,'');
 function lev(a,b){const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let p=new Array(n+1),c=new Array(n+1);for(let j=0;j<=n;j++)p[j]=j;
   for(let i=1;i<=m;i++){c[0]=i;for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));[p,c]=[c,p]}return p[n]}
-const sim=(a,b)=>!a||!b?0:a===b?1:1-lev(a,b)/Math.max(a.length,b.length);
+// казахские буквы сводим к похожим русским: распознавание часто путает именно их
+const KF={'ә':'а','ғ':'г','қ':'к','ң':'н','ө':'о','ұ':'у','ү':'у','һ':'х','і':'и'};
+const fold=w=>w.replace(/[әғқңөұүһі]/g,c=>KF[c]);
+const sim=(a,b)=>{if(!a||!b)return 0;a=fold(a);b=fold(b);if(a===b)return 1;if(Math.min(a.length,b.length)<=3)return 0;return 1-lev(a,b)/Math.max(a.length,b.length)};
 // Выравнивание распознанных слов (B) с текстом суфлёра (A). Возвращает для каждого B индекс A или -1.
 function align(A,B){
   const n=A.length,m=B.length;if(!n||!m)return new Array(m).fill(-1);
@@ -118,15 +123,15 @@ function align(A,B){
   // начало и конец текста суфлёра можно пропускать бесплатно (записали только часть)
   for(let i=1;i<=n;i++)D[i*W]=0;
   for(let i=1;i<=n;i++)for(let j=1;j<=m;j++){
-    const s=sim(A[i-1],B[j-1]),d=D[(i-1)*W+j-1]+(s>=.5?2*s:-1),u=D[(i-1)*W+j]+G,l=D[i*W+j-1]+G;
+    const s=sim(A[i-1],B[j-1]),d=D[(i-1)*W+j-1]+(s>=.75?2*s:-1),u=D[(i-1)*W+j]+G,l=D[i*W+j-1]+G;
     if(d>=u&&d>=l){D[i*W+j]=d;T[i*W+j]=0}else if(u>=l){D[i*W+j]=u;T[i*W+j]=1}else{D[i*W+j]=l;T[i*W+j]=2}}
   let bi=n;for(let i=0;i<=n;i++)if(D[i*W+m]>D[bi*W+m])bi=i;
   const r=new Array(m).fill(-1),pair=new Array(m).fill(-1);let i=bi,j=m;
-  while(j>0){const t=i>0?T[i*W+j]:2;if(t===0){pair[j-1]=i-1;if(sim(A[i-1],B[j-1])>=.5)r[j-1]=i-1;i--;j--}else if(t===1)i--;else j--}
+  while(j>0){const t=i>0?T[i*W+j]:2;if(t===0){pair[j-1]=i-1;if(sim(A[i-1],B[j-1])>=.75)r[j-1]=i-1;i--;j--}else if(t===1)i--;else j--}
   // между уверенными совпадениями: если число пропущенных слов совпадает (до 4), берём слова из текста
   let pj=-1,pi=-1;
   for(let k=0;k<=m;k++){if(k<m&&r[k]<0)continue;const ci=k<m?r[k]:(pi<0?-1:Math.min(n,pi+1+(k-pj-1)));
-    const nb=k-pj-1,na=ci-pi-1;if(nb>0&&nb===na&&nb<=4&&pi>=0&&k<m)for(let q=1;q<=nb;q++)r[pj+q]=pi+q;
+    const nb=k-pj-1,na=ci-pi-1;if(nb>0&&nb===na&&nb<=2&&pi>=0&&k<m)for(let q=1;q<=nb;q++){const a=fold(A[pi+q]),b=fold(B[pj+q]);if(Math.min(a.length,b.length)>=3&&1-lev(a,b)/Math.max(a.length,b.length)>=.4)r[pj+q]=pi+q}
     if(k<m){pj=k;pi=r[k]}}
   return r;
 }
@@ -134,8 +139,22 @@ function fixWithScript(rec){
   const toks=(useTxt?SUF.text()||'':'').split(/\s+/).filter(t=>norm(t));
   if(!toks.length)return rec.map(w=>({...w,src:false}));
   const A=toks.map(norm),B=rec.map(w=>norm(w.t));const r=align(A,B);
-  return rec.map((w,k)=>r[k]>=0?{...w,t:toks[r[k]],src:norm(toks[r[k]])!==norm(w.t)||toks[r[k]]!==w.t}:{...w,src:false});
+  return rec.map((w,k)=>r[k]>=0?{...w,fromScript:true,t:toks[r[k]],src:norm(toks[r[k]])!==norm(w.t)||toks[r[k]]!==w.t}:{...w,src:false});
 }
+// звуки-паразиты: тянутые «ааа», «эээ», «ммм», «uh», «um» убираем всегда; одиночные «а», «э», «ә», «м» — только если
+// они не из текста суфлёра и стоят отдельно (долгие или с паузой после), чтобы не потерять союз «а»
+const FILL_ALWAYS=/^(а{2,}|и{2,}|о{2,}|у{2,}|ы{2,}|ә{2,}|э+|е?э+м*|э+м+|м{1,}|хм+|гм+|ммм*|ә{2,}|uh+|um+|u+m+|ah+|er+m*|erm|hm+|mm+|eh+)$/;
+const FILL_SOLO=/^(а|ә|ы)$/;
+function isFill(ws,k){const w=ws[k];if(w.fromScript)return false;const n=norm(w.t);if(!n)return false;
+  if(FILL_ALWAYS.test(n))return true;
+  if(FILL_SOLO.test(n)){const nx=ws[k+1];return (w.e-w.s)>.35||!nx||nx.s-w.e>.3}
+  return false}
+function dropFillers(ws){const out=[];
+  ws.forEach((w,k)=>{if(!isFill(ws,k)){out.push({...w});return}
+    // конец предложения у паразита («иии…») переносим на предыдущее слово
+    const end=(w.t.match(/[.!?…]+$/)||[''])[0],pv=out[out.length-1];
+    if(end&&pv&&!/[.!?…]$/.test(pv.t))pv.t=pv.t.replace(/[,;:—–-]+$/,'')+end});
+  return out}
 function group(ws,s){
   const out=[];let cur=[],len=0;
   ws.forEach((w,k)=>{const prev=ws[k-1];
@@ -164,7 +183,7 @@ function keyterms(){
 async function scribe(file,pcm,model){
   const fd=new FormData();fd.append('model_id',model);
   if(pcm){fd.append('file',file,'audio.pcm');fd.append('file_format','pcm_s16le_16')}else fd.append('file',file,'video.'+(file.type.includes('mp4')?'mp4':'webm'));
-  fd.append('timestamps_granularity','word');fd.append('tag_audio_events','false');
+  fd.append('timestamps_granularity','word');if(P.noFill)fd.append('no_verbatim','true');fd.append('tag_audio_events','false');
   if(P.lang!=='auto'){fd.append('language_code',P.lang);if(model==='scribe_v3')['kk','ru','en'].filter(l=>l!==P.lang).forEach(l=>fd.append('secondary_language_codes',l))}
   keyterms().forEach(t=>fd.append('keyterms',t));
   const r=await fetch('https://api.elevenlabs.io/v1/speech-to-text',{method:'POST',headers:{'xi-api-key':localStorage.getItem(KEY)},body:fd});
@@ -183,9 +202,9 @@ $('sbGo').onclick=async()=>{
     catch(e){if(e.status===400||e.status===422){j=await scribe(file,pcm,'scribe_v2')}else throw e}
     const rec=(j.words||[]).filter(w=>w.type==='word'&&w.text.trim()&&w.start!=null).map(w=>({t:w.text.trim(),s:w.start,e:w.end??w.start+.3}));
     if(!rec.length){st('Речь не найдена. Проверьте, что в видео есть звук.',true);prog(null);return}
-    words=fixWithScript(rec);buildCaps();prog(null);
+    words=fixWithScript(rec);const before=words.length;if(P.noFill)words=dropFillers(words);const dropped=before-words.length;buildCaps();prog(null);
     const n=words.filter(w=>w.src).length;
-    st('Готово, слов: '+words.length+(n?', '+n+' исправлено по тексту суфлёра':'')+'.');
+    st('Готово, слов: '+words.length+(n?', '+n+' исправлено по тексту суфлёра':'')+(dropped?', убрано звуков-паразитов: '+dropped:'')+'.');
   }catch(e){prog(null);
     if(e.status===401)st('Ключ не подошёл. Проверьте, что у ключа включён доступ Speech to Text.',true);
     else if(e.status===402||e.status===429)st('ElevenLabs отказал: закончились минуты или слишком много запросов. '+(e.message||''),true);
