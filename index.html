@@ -50,6 +50,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .note{color:#aaa;font-size:14px}
 #err{position:fixed;left:16px;right:16px;top:45%;background:rgba(0,0,0,.8);padding:14px;border-radius:12px;display:none;text-align:center}
 #done video{width:100%;max-height:50vh;border-radius:12px;background:#000}
+details{margin-top:18px}summary{min-height:44px;display:flex;align-items:center;font-size:18px;font-weight:600;cursor:pointer;color:var(--acc)}
 </style>
 </head>
 <body>
@@ -67,14 +68,14 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 </div>
 
 <section class="panel on" id="edit">
-  <h1>Суфлёр с камерой <span class="ver">версия 6</span></h1>
-  <p class="note">Вставьте текст, настройте и нажмите «Готово». Текст виден только вам на экране, в видео он не попадает.</p>
+  <h1>Суфлёр с камерой <span class="ver">версия 7</span></h1>
+  <p class="note">Вставьте текст и нажмите «Готово». В видео текст не попадает.</p>
   <textarea id="src" placeholder="Вставьте сюда свой текст…"></textarea>
   <h2>Режим</h2>
   <div class="seg" id="mode"><button data-m="scroll">Прокрутка</button><button data-m="words">По словам у камеры</button></div>
   <p class="note" id="modeNote"></p>
-  <div class="tip"><b>Чтобы чтение было незаметнее:</b><br>• держите телефон подальше, на вытянутой руке или на штативе в 60–100 см: чем дальше экран, тем меньше двигаются глаза;<br>• сделайте колонку узкой (30–45%) и выровняйте по центру, тогда взгляд почти не ходит влево-вправо;<br>• режим «По словам» показывает 2–4 слова прямо под камерой, это самый незаметный вариант;<br>• текст не должен быть крупнее, чем нужно, чтобы читать без напряжения;<br>• иногда отводите взгляд и делайте паузы, как в живой речи.</div>
-  <h2>Настройки</h2>
+  <div class="row"><button class="b go" id="bDone">Готово</button></div>
+  <details><summary>Настройки</summary>
   <label class="r" id="rSpeed">Скорость<input type="range" id="sSpeed" min="5" max="200" step="5"><output id="oSpeed"></output></label>
   <label class="r" id="rWpm">Слов в минуту<input type="range" id="sWpm" min="60" max="260" step="10"><output id="oWpm"></output></label>
   <label class="r" id="rN">Слов за раз<input type="range" id="sN" min="1" max="5" step="1"><output id="oN"></output></label>
@@ -91,22 +92,20 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
   <label class="chk"><input type="checkbox" id="cAuto">Прокрутка стартует вместе с записью</label>
   <label class="chk"><input type="checkbox" id="cCount">Обратный отсчёт 3 секунды</label>
   <label class="chk"><input type="checkbox" id="cMir">Зеркалить превью фронтальной камеры</label>
-  <div class="row"><button class="b go" id="bDone">Готово</button><button class="b" id="bTop">Текст в начало</button></div>
-  <p class="note">Во время записи: нажмите на текст, чтобы поставить на паузу; тяните пальцем, чтобы перемотать.</p>
-  <div class="tip"><b>👁 Взгляд в камеру</b><br>Уже записали видео? <a href="eyes/" style="color:var(--acc)">Откройте исправление взгляда</a>: зрачки встанут к центру и перестанут бегать при чтении.</div>
+  <div class="row"><button class="b" id="bTop">Текст в начало</button></div>
+  <p class="note">Совет: держите телефон подальше от лица, так глаза меньше бегают. Тап по тексту ставит паузу.</p>
+  </details>
 </section>
 
 <section class="panel" id="done">
   <h1>Видео готово</h1>
   <video id="out" controls playsinline></video>
   <div class="row">
-    <button class="b go" id="bShare" style="width:100%;min-height:56px;font-size:18px">📥 Сохранить в Фото</button>
+    <button class="b go" id="bShare" style="width:100%;min-height:56px;font-size:18px">📥 Сохранить видео</button>
     <button class="b go" id="bRedo">🔁 Перезаписать</button>
-    <button class="b go" id="bEyes">👁 Исправить взгляд</button>
     <button class="b" id="bSave">Скачать файл</button>
     <button class="b" id="bBack">Назад к камере</button>
   </div>
-  <p class="note">«Исправить взгляд» откроет это видео в исправлении взгляда: зрачки встанут к центру и перестанут бегать при чтении.</p>
   <p class="note" id="saveNote"></p>
 </section>
 
@@ -228,15 +227,52 @@ prompt.addEventListener('pointermove',e=>{if(dragY===null)return;const d=dragY-e
 prompt.addEventListener('pointerup',()=>{if(!moved)setPlay(!playing);dragY=null});
 
 function showErr(m){const e=$('err');e.textContent=m;e.style.display=m?'block':'none'}
+// Камера и микрофон отдельно: при смене камеры меняется только видео, микрофон и запись продолжаются.
+let mic=null,flipping=false;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function getVideo(){
+  const base={width:{ideal:1920},height:{ideal:1080}};
+  // iPhone: сначала строго нужная камера, потом по имени устройства, потом как получится; с повторами после паузы.
+  const tries=[()=>({...base,facingMode:{exact:facing}}),async()=>{const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');const want=facing==='user'?/front|передн|фронт/i:/back|rear|задн|основ/i;const d=ds.find(d=>want.test(d.label));return d?{...base,deviceId:{exact:d.deviceId}}:null},()=>({...base,facingMode:facing})];
+  let err=null;
+  for(let a=0;a<3;a++){for(const t of tries){try{const c=await t();if(!c)continue;const v=(await navigator.mediaDevices.getUserMedia({video:c})).getVideoTracks()[0];if(v)return v}catch(e){err=e}}await wait(400)}
+  throw err||new Error('нет камеры');
+}
+async function flipCam(){
+  if(flipping||!stream)return startCam();
+  flipping=true;$('bFlip').disabled=true;
+  const old=facing;facing=facing==='user'?'environment':'user';
+  try{
+    stream.getVideoTracks().forEach(t=>t.stop());
+    await wait(250);
+    const v=await getVideo();
+    stream=new MediaStream([v,...(mic?mic.getAudioTracks():[])]);
+    cam.srcObject=stream;await cam.play().catch(()=>{});apply();
+  }catch(e){facing=old;try{const v=await getVideo();stream=new MediaStream([v,...(mic?mic.getAudioTracks():[])]);cam.srcObject=stream}catch(_){}showErr('Не получилось переключить камеру: '+e.name+' '+(e.message||''));setTimeout(()=>showErr(''),8000)}
+  flipping=false;$('bFlip').disabled=false;
+}
+// Запись идёт с холста, на который рисуется текущая камера: так видео не прерывается при смене камеры.
+let cv=null,cx=null,cvRun=false;
+function canvasStream(){
+  if(!HTMLCanvasElement.prototype.captureStream||!cam.videoWidth)return null;
+  let w=cam.videoWidth,h=cam.videoHeight;const k=Math.min(1,1920/Math.max(w,h));w=Math.round(w*k/2)*2;h=Math.round(h*k/2)*2;
+  if(cv)cv.remove();cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none';document.body.appendChild(cv);cx=cv.getContext('2d');cvRun=true;
+  const paint=()=>{if(!cvRun)return;const vw=cam.videoWidth,vh=cam.videoHeight;
+    if(vw&&cam.readyState>=2){const sc=Math.max(w/vw,h/vh),dw=vw*sc,dh=vh*sc;cx.drawImage(cam,(w-dw)/2,(h-dh)/2,dw,dh)}
+    requestAnimationFrame(paint)};
+  paint();
+  return new MediaStream([cv.captureStream(30).getVideoTracks()[0],...(mic?mic.getAudioTracks():[])]);
+}
 async function startCam(){
-  if(stream)stream.getTracks().forEach(t=>t.stop());
+  if(stream)stream.getVideoTracks().forEach(t=>t.stop());
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){showErr('Браузер не даёт доступ к камере. Откройте страницу по ссылке https:// в Safari или Chrome.');return}
   try{
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1080}},audio:{echoCancellation:true,noiseSuppression:true}});
+    if(!mic||!mic.getAudioTracks().some(t=>t.readyState==='live'))mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+    stream=new MediaStream([await getVideo(),...mic.getAudioTracks()]);
     cam.srcObject=stream;showErr('');apply();
   }catch(e){showErr('Нет доступа к камере или микрофону. Разрешите их в настройках браузера и обновите страницу. ('+e.name+')')}
 }
-$('bFlip').onclick=()=>{if(rec)return;facing=facing==='user'?'environment':'user';startCam()};
+$('bFlip').onclick=flipCam;
 
 function pickType(){
   const list=['video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
@@ -251,7 +287,8 @@ async function startRec(){
   if(type===null){showErr('Этот браузер не умеет записывать видео. Обновите iOS/Chrome.');return}
   await countdown();
   chunks=[];
-  try{rec=new MediaRecorder(stream,type?{mimeType:type,videoBitsPerSecond:6e6}:undefined)}catch(e){rec=new MediaRecorder(stream)}
+  let src=null;try{src=canvasStream()}catch(e){src=null}src=src||stream;
+  try{rec=new MediaRecorder(src,type?{mimeType:type,videoBitsPerSecond:6e6}:undefined)}catch(e){rec=new MediaRecorder(src)}
   rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
   rec.onstop=finish;
   rec.start(1000);
@@ -260,19 +297,19 @@ async function startRec(){
   timer=setInterval(()=>$('time').textContent=fmt((Date.now()-t0)/1000),500);
   if(S.auto){if(atEnd())rewind();
     // 1,5 с смотрим в камеру: этот кадр станет эталоном для исправления взгляда
-    const c=$('cd');c.style.display='grid';c.style.fontSize='34px';c.textContent='👁 Смотрите в камеру';
-    setTimeout(()=>{c.style.display='none';c.style.fontSize='';if(rec)setPlay(true)},1500)}
+    setPlay(true)}
   try{wake=await navigator.wakeLock.request('screen')}catch(e){}
 }
 function stopRec(){srStop();if(rec&&rec.state!=='inactive')rec.stop();setPlay(false)}
 function finish(){
+  cvRun=false;
   $('vdot').classList.remove('on','talk');
   clearInterval(timer);$('time').classList.remove('on');$('rec').classList.remove('on');
   const type=(rec&&rec.mimeType)||(chunks[0]&&chunks[0].type)||'video/webm';
   rec=null;try{wake&&wake.release()}catch(e){}
   blob=new Blob(chunks,{type});
   $('out').src=URL.createObjectURL(blob);
-  $('saveNote').textContent=/iPhone|iPad/.test(navigator.userAgent)?'Нажмите «Сохранить в Фото». В меню вверху будут приложения (WhatsApp и др.), их пропустите: прокрутите меню вниз и выберите «Сохранить видео». Видео появится в Фото.':'Файл сохранится в «Загрузки».';
+  $('saveNote').textContent=/iPhone|iPad/.test(navigator.userAgent)?'В меню выберите «Сохранить видео», и оно появится в галерее (Фото).':'Файл сохранится в «Загрузки».';
   $('done').classList.add('on');
 }
 function ensureAC(){try{if(!vAC)vAC=new (window.AudioContext||window.webkitAudioContext)();vAC.resume()}catch(e){}}
@@ -281,9 +318,6 @@ const fname=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return 'video
 $('bSave').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fname();document.body.appendChild(a);a.click();a.remove()};
 $('bShare').onclick=async()=>{const f=new File([blob],fname(),{type:blob.type.split(';')[0]});if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(e){if(e.name!=='AbortError')$('bSave').click()}}else $('bSave').click()};
 // Передаём записанное видео на страницу исправления взгляда через IndexedDB (тот же сайт).
-$('bEyes').onclick=()=>{const r=indexedDB.open('suflyor',1);r.onupgradeneeded=()=>r.result.createObjectStore('v');
-  r.onsuccess=()=>{const tx=r.result.transaction('v','readwrite');tx.objectStore('v').put(blob,'last');tx.oncomplete=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());location.href='eyes/?rec=1'}};
-  r.onerror=()=>alert('Не получилось передать видео. Сохраните его и откройте в исправлении взгляда вручную.')};
 $('bRedo').onclick=()=>{$('done').classList.remove('on');rewind();ensureAC();ci=0;srStart();startRec()};
 $('bBack').onclick=()=>$('done').classList.remove('on');
 
