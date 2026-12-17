@@ -64,7 +64,7 @@ sec.innerHTML=`
   <div class="row"><button class="b go" id="sbBurn" style="width:100%;min-height:56px;font-size:18px">✨ Вшить субтитры в видео</button></div>
   <p class="note">Видео проигрывается один раз целиком, это занимает столько же времени, сколько длится ролик. Не выключайте экран и не уходите со страницы.</p>
 </div>
-<div class="row"><button class="b" id="sbBack">Назад</button><button class="b hide" id="sbKeyChange">Сменить ключ</button></div>`;
+<div class="row"><button class="b" id="sbBack">Назад</button></div>`;
 document.body.appendChild(sec);
 
 const bOpen=document.createElement('button');bOpen.className='b go';bOpen.id='bSubs';bOpen.textContent='💬 Добавить субтитры';bOpen.style.cssText='width:100%;min-height:52px;font-size:17px';
@@ -79,9 +79,13 @@ const shareB=$('bShare');shareB.parentNode.insertBefore(bOpen,shareB.nextSibling
 
 const st=(m,bad)=>{const e=$('sbSt');e.textContent=m||'';e.classList.toggle('bad',!!bad)};
 const prog=p=>{const e=$('sbProg');if(p==null){e.classList.add('hide');return}e.classList.remove('hide');e.firstChild.style.width=Math.round(p*100)+'%'};
-function keyUI(){const k=localStorage.getItem(KEY);$('sbKey').classList.toggle('hide',!!k);$('sbKeyChange').classList.toggle('hide',!k)}
-$('sbKeySave').onclick=()=>{const v=$('sbKeyIn').value.trim();if(!v)return;localStorage.setItem(KEY,v);$('sbKeyIn').value='';keyUI();st('Ключ сохранён.')};
-$('sbKeyChange').onclick=()=>{localStorage.removeItem(KEY);keyUI()};
+function keyUI(){const k=localStorage.getItem(KEY);$('sbKey').classList.toggle('hide',!!k);const n=$('sbKeyNote');if(n)n.textContent=k?'✓ Ключ ElevenLabs вставлен. Чтобы заменить, вставьте новый и нажмите «Сохранить».':'Ключ ElevenLabs ещё не вставлен.'}
+function saveKey(inp){const v=$(inp).value.trim();if(!v)return false;localStorage.setItem(KEY,v);$(inp).value='';keyUI();return true}
+{const d=document.querySelector('#edit details');if(d){const w=document.createElement('div');
+  w.innerHTML='<h2>Ключ для субтитров</h2><p class="note" id="sbKeyNote"></p><input type="password" id="sbKeyIn2" placeholder="sk_…" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%;min-height:44px;border-radius:12px;border:1px solid #444;background:#0c0c10;color:#fff;padding:0 12px;font-size:16px;-webkit-user-select:text;user-select:text"><div class="row"><button class="b" id="sbKeySave2">Сохранить ключ</button></div>';
+  d.appendChild(w);$('sbKeySave2').onclick=()=>{if(saveKey('sbKeyIn2'))$('sbKeyNote').textContent='✓ Новый ключ сохранён.'}}}
+$('sbKeySave').onclick=()=>{if(saveKey('sbKeyIn'))st('Ключ сохранён.')};
+keyUI();
 const SAMPLE={1:'Сәлем!',2:'ПРИВЕТ!',3:'Қазақша',4:'Бұл өте',5:'Қош келдіңіз'};
 Object.entries(ST).forEach(([n,s])=>{const b=document.createElement('button');b.dataset.s=n;
   b.innerHTML=`<span style="font:${s.font.replace('{px}',20)};${s.hl?'color:'+s.hl:''}">${n}. ${SAMPLE[n]}</span><small>${s.name}</small>`;
@@ -181,7 +185,7 @@ $('sbGo').onclick=async()=>{
     if(!rec.length){st('Речь не найдена. Проверьте, что в видео есть звук.',true);prog(null);return}
     words=fixWithScript(rec);buildCaps();prog(null);
     const n=words.filter(w=>w.src).length;
-    st('Готово: '+words.length+' слов'+(n?', '+n+' исправлено по тексту суфлёра':'')+'.');
+    st('Готово, слов: '+words.length+(n?', '+n+' исправлено по тексту суфлёра':'')+'.');
   }catch(e){prog(null);
     if(e.status===401)st('Ключ не подошёл. Проверьте, что у ключа включён доступ Speech to Text.',true);
     else if(e.status===402||e.status===429)st('ElevenLabs отказал: закончились минуты или слишком много запросов. '+(e.message||''),true);
