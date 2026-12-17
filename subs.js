@@ -143,12 +143,18 @@ function fixWithScript(rec){
 }
 // звуки-паразиты: тянутые «ааа», «эээ», «ммм», «uh», «um» убираем всегда; одиночные «а», «э», «ә», «м» — только если
 // они не из текста суфлёра и стоят отдельно (долгие или с паузой после), чтобы не потерять союз «а»
-const FILL_ALWAYS=/^(а{2,}|э+|е?э+м*|э+м+|м{1,}|хм+|гм+|ммм*|ә{2,}|uh+|um+|u+m+|ah+|er+m*|erm|hm+|mm+|eh+)$/;
+const FILL_ALWAYS=/^(а{2,}|и{2,}|о{2,}|у{2,}|ы{2,}|ә{2,}|э+|е?э+м*|э+м+|м{1,}|хм+|гм+|ммм*|ә{2,}|uh+|um+|u+m+|ah+|er+m*|erm|hm+|mm+|eh+)$/;
 const FILL_SOLO=/^(а|ә|ы)$/;
-function dropFillers(ws){return ws.filter((w,k)=>{if(w.fromScript)return true;const n=norm(w.t);if(!n)return true;
-  if(FILL_ALWAYS.test(n))return false;
-  if(FILL_SOLO.test(n)){const nx=ws[k+1];const solo=(w.e-w.s)>.35||!nx||nx.s-w.e>.3;return !solo}
-  return true})}
+function isFill(ws,k){const w=ws[k];if(w.fromScript)return false;const n=norm(w.t);if(!n)return false;
+  if(FILL_ALWAYS.test(n))return true;
+  if(FILL_SOLO.test(n)){const nx=ws[k+1];return (w.e-w.s)>.35||!nx||nx.s-w.e>.3}
+  return false}
+function dropFillers(ws){const out=[];
+  ws.forEach((w,k)=>{if(!isFill(ws,k)){out.push({...w});return}
+    // конец предложения у паразита («иии…») переносим на предыдущее слово
+    const end=(w.t.match(/[.!?…]+$/)||[''])[0],pv=out[out.length-1];
+    if(end&&pv&&!/[.!?…]$/.test(pv.t))pv.t=pv.t.replace(/[,;:—–-]+$/,'')+end});
+  return out}
 function group(ws,s){
   const out=[];let cur=[],len=0;
   ws.forEach((w,k)=>{const prev=ws[k-1];
