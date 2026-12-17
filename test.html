@@ -67,7 +67,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 </div>
 
 <section class="panel on" id="edit">
-  <h1>Суфлёр с камерой <span class="ver">версия 6</span></h1>
+  <h1>Суфлёр с камерой <span class="ver">версия 6 · тест камеры 2</span></h1>
   <p class="note">Вставьте текст, настройте и нажмите «Готово». Текст виден только вам на экране, в видео он не попадает.</p>
   <textarea id="src" placeholder="Вставьте сюда свой текст…"></textarea>
   <h2>Режим</h2>
@@ -230,17 +230,26 @@ prompt.addEventListener('pointerup',()=>{if(!moved)setPlay(!playing);dragY=null}
 function showErr(m){const e=$('err');e.textContent=m;e.style.display=m?'block':'none'}
 // Камера и микрофон отдельно: при смене камеры меняется только видео, микрофон и запись продолжаются.
 let mic=null,flipping=false;
-async function getVideo(){return (await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1080}}})).getVideoTracks()[0]}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function getVideo(){
+  const base={width:{ideal:1920},height:{ideal:1080}};
+  // iPhone: сначала строго нужная камера, потом по имени устройства, потом как получится; с повторами после паузы.
+  const tries=[()=>({...base,facingMode:{exact:facing}}),async()=>{const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');const want=facing==='user'?/front|передн|фронт/i:/back|rear|задн|основ/i;const d=ds.find(d=>want.test(d.label));return d?{...base,deviceId:{exact:d.deviceId}}:null},()=>({...base,facingMode:facing})];
+  let err=null;
+  for(let a=0;a<3;a++){for(const t of tries){try{const c=await t();if(!c)continue;const v=(await navigator.mediaDevices.getUserMedia({video:c})).getVideoTracks()[0];if(v)return v}catch(e){err=e}}await wait(400)}
+  throw err||new Error('нет камеры');
+}
 async function flipCam(){
   if(flipping||!stream)return startCam();
   flipping=true;$('bFlip').disabled=true;
   const old=facing;facing=facing==='user'?'environment':'user';
   try{
     stream.getVideoTracks().forEach(t=>t.stop());
+    await wait(250);
     const v=await getVideo();
     stream=new MediaStream([v,...(mic?mic.getAudioTracks():[])]);
     cam.srcObject=stream;await cam.play().catch(()=>{});apply();
-  }catch(e){facing=old;try{const v=await getVideo();stream=new MediaStream([v,...(mic?mic.getAudioTracks():[])]);cam.srcObject=stream}catch(_){}showErr('Не получилось переключить камеру ('+e.name+')');setTimeout(()=>showErr(''),2500)}
+  }catch(e){facing=old;try{const v=await getVideo();stream=new MediaStream([v,...(mic?mic.getAudioTracks():[])]);cam.srcObject=stream}catch(_){}showErr('Не получилось переключить камеру: '+e.name+' '+(e.message||''));setTimeout(()=>showErr(''),8000)}
   flipping=false;$('bFlip').disabled=false;
 }
 // Запись идёт с холста, на который рисуется текущая камера: так видео не прерывается при смене камеры.
@@ -248,7 +257,7 @@ let cv=null,cx=null,cvRun=false;
 function canvasStream(){
   if(!HTMLCanvasElement.prototype.captureStream||!cam.videoWidth)return null;
   let w=cam.videoWidth,h=cam.videoHeight;const k=Math.min(1,1920/Math.max(w,h));w=Math.round(w*k/2)*2;h=Math.round(h*k/2)*2;
-  cv=document.createElement('canvas');cv.width=w;cv.height=h;cx=cv.getContext('2d');cvRun=true;
+  if(cv)cv.remove();cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none';document.body.appendChild(cv);cx=cv.getContext('2d');cvRun=true;
   const paint=()=>{if(!cvRun)return;const vw=cam.videoWidth,vh=cam.videoHeight;
     if(vw&&cam.readyState>=2){const sc=Math.max(w/vw,h/vh),dw=vw*sc,dh=vh*sc;cx.drawImage(cam,(w-dw)/2,(h-dh)/2,dw,dh)}
     requestAnimationFrame(paint)};
@@ -279,7 +288,7 @@ async function startRec(){
   if(type===null){showErr('Этот браузер не умеет записывать видео. Обновите iOS/Chrome.');return}
   await countdown();
   chunks=[];
-  const src=canvasStream()||stream;
+  let src=null;try{src=canvasStream()}catch(e){src=null}src=src||stream;
   try{rec=new MediaRecorder(src,type?{mimeType:type,videoBitsPerSecond:6e6}:undefined)}catch(e){rec=new MediaRecorder(src)}
   rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
   rec.onstop=finish;
