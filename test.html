@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Суфлёр с камерой</title>
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--acc:#ffd23f;--bgA:.55;--fs:34px}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#000;color:#fff;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+button,input,textarea,select{font:inherit}
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#111}
+#cam.mir{transform:scaleX(-1)}
+#prompt{position:fixed;left:0;right:0;top:0;height:var(--ph,42%);padding-top:env(safe-area-inset-top);background:rgba(0,0,0,var(--bgA));overflow:hidden;touch-action:none}
+#view{position:absolute;inset:0;-webkit-mask-image:var(--mask,none);mask-image:var(--mask,none)}
+#txt{position:absolute;left:50%;top:0;width:var(--cw,100%);margin-left:calc(var(--cw,100%) / -2);padding:0 14px;text-align:var(--ta,left);font-size:var(--fs);line-height:1.3;font-weight:600;white-space:pre-wrap;text-shadow:0 2px 6px rgba(0,0,0,.8);will-change:transform}
+#chunk{position:absolute;left:8px;right:8px;top:env(safe-area-inset-top);height:60%;display:none;align-items:center;justify-content:center;text-align:center;font-size:calc(var(--fs) * 1.25);font-weight:700;line-height:1.2;text-shadow:0 2px 6px rgba(0,0,0,.8)}
+.words #txt,.words #guide{display:none}.words #chunk{display:flex}
+.seg{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.seg button{flex:1;min-height:44px;border-radius:12px;border:1px solid #555;background:#0c0c10;color:#fff}.seg button.on{background:var(--acc);color:#000;border-color:var(--acc)}
+.tip{background:#23232b;border-radius:12px;padding:10px 12px;margin:12px 0;font-size:14px;color:#ddd}
+.hide{display:none!important}
+#guide{position:absolute;left:0;right:0;top:28%;border-top:2px dashed rgba(255,210,63,.55);pointer-events:none}
+#guide::before{content:"";position:absolute;left:4px;top:-9px;border:8px solid transparent;border-left:12px solid var(--acc)}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:12px 14px calc(14px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;gap:10px;background:linear-gradient(transparent,rgba(0,0,0,.7))}
+.b{min-width:48px;height:48px;border-radius:24px;border:0;background:rgba(255,255,255,.18);color:#fff;padding:0 16px;font-weight:600;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.b:focus-visible{outline:3px solid var(--acc)}
+#rec{width:74px;height:74px;border-radius:50%;border:5px solid #fff;background:transparent;padding:0;display:grid;place-items:center}
+#rec i{display:block;width:54px;height:54px;border-radius:50%;background:#ff3b30;transition:.2s}
+#rec.on i{width:28px;height:28px;border-radius:6px}
+#time{position:fixed;right:14px;top:calc(var(--ph,42%) + 10px);background:#ff3b30;padding:2px 10px;border-radius:12px;font-weight:700;display:none}
+#time.on{display:block}
+#vdot{position:fixed;left:14px;top:calc(var(--ph,42%) + 12px);width:14px;height:14px;border-radius:50%;background:#555;display:none;box-shadow:0 0 6px #000}#vdot.on{display:block}#vdot.talk{background:#34c759}
+#vmeter{position:fixed;left:34px;top:calc(var(--ph,42%) + 15px);width:90px;height:8px;border-radius:4px;background:rgba(255,255,255,.25);display:none;overflow:visible}#vdot.on+#vmeter{display:block}#vlev{height:100%;width:0;border-radius:4px;background:#34c759}#vthr{position:absolute;top:-3px;width:2px;height:14px;background:#fff}#vmeter.bad{background:#ff3b30}
+.ver{font-size:12px;color:#777;font-weight:400}
+#cd{position:fixed;inset:0;display:none;place-items:center;font-size:120px;font-weight:800;text-shadow:0 4px 20px #000;pointer-events:none}
+.panel{position:fixed;inset:0;background:#15151a;overflow:auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));display:none;z-index:5}
+.panel.on{display:block}
+.panel h1{font-size:26px;margin:0 0 12px}
+.panel h2{font-size:18px;margin:22px 0 8px}
+textarea{width:100%;min-height:38vh;border-radius:12px;border:1px solid #444;background:#0c0c10;color:#fff;padding:12px;font-size:16px;line-height:1.5;-webkit-user-select:text;user-select:text}
+label.r{display:grid;grid-template-columns:9em 1fr 3.5em;align-items:center;gap:10px;margin:10px 0}
+label.r output{text-align:right;color:var(--acc)}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.chk{display:flex;align-items:center;gap:10px;margin:10px 0}
+.chk input{width:22px;height:22px;accent-color:var(--acc)}
+.go{background:var(--acc);color:#000}
+.note{color:#aaa;font-size:14px}
+#err{position:fixed;left:16px;right:16px;top:45%;background:rgba(0,0,0,.8);padding:14px;border-radius:12px;display:none;text-align:center}
+#done video{width:100%;max-height:50vh;border-radius:12px;background:#000}
+</style>
+</head>
+<body>
+<video id="cam" playsinline autoplay muted></video>
+<div id="prompt"><div id="view"><div id="txt"></div></div><div id="chunk"></div><div id="guide"></div></div>
+<div id="time">00:00</div>
+<div id="vdot" title="Голос"></div><div id="vmeter"><div id="vlev"></div><div id="vthr"></div></div>
+<div id="cd"></div>
+<div id="err"></div>
+<div id="bar">
+  <button class="b" id="bEdit" aria-label="Текст и настройки">Текст</button>
+  <button class="b" id="bPlay">▶ Текст</button>
+  <button id="rec" aria-label="Запись"><i></i></button>
+  <button class="b" id="bFlip" aria-label="Сменить камеру">⟲ Камера</button>
+</div>
+
+<section class="panel on" id="edit">
+  <h1>Суфлёр с камерой <span class="ver">версия 6</span></h1>
+  <p class="note">Вставьте текст, настройте и нажмите «Готово». Текст виден только вам на экране, в видео он не попадает.</p>
+  <textarea id="src" placeholder="Вставьте сюда свой текст…"></textarea>
+  <h2>Режим</h2>
+  <div class="seg" id="mode"><button data-m="scroll">Прокрутка</button><button data-m="words">По словам у камеры</button></div>
+  <p class="note" id="modeNote"></p>
+  <div class="tip"><b>Чтобы чтение было незаметнее:</b><br>• держите телефон подальше, на вытянутой руке или на штативе в 60–100 см: чем дальше экран, тем меньше двигаются глаза;<br>• сделайте колонку узкой (30–45%) и выровняйте по центру, тогда взгляд почти не ходит влево-вправо;<br>• режим «По словам» показывает 2–4 слова прямо под камерой, это самый незаметный вариант;<br>• текст не должен быть крупнее, чем нужно, чтобы читать без напряжения;<br>• иногда отводите взгляд и делайте паузы, как в живой речи.</div>
+  <h2>Настройки</h2>
+  <label class="r" id="rSpeed">Скорость<input type="range" id="sSpeed" min="5" max="200" step="5"><output id="oSpeed"></output></label>
+  <label class="r" id="rWpm">Слов в минуту<input type="range" id="sWpm" min="60" max="260" step="10"><output id="oWpm"></output></label>
+  <label class="r" id="rN">Слов за раз<input type="range" id="sN" min="1" max="5" step="1"><output id="oN"></output></label>
+  <label class="r" id="rCw">Ширина колонки<input type="range" id="sCw" min="25" max="100" step="5"><output id="oCw"></output></label>
+  <label class="r">Размер шрифта<input type="range" id="sFont" min="18" max="80" step="1"><output id="oFont"></output></label>
+  <label class="r">Фон под текстом<input type="range" id="sBg" min="0" max="95" step="5"><output id="oBg"></output></label>
+  <label class="r">Высота поля<input type="range" id="sH" min="20" max="80" step="5"><output id="oH"></output></label>
+  <label class="chk" id="rCenter"><input type="checkbox" id="cCenter">Текст по центру</label>
+  <label class="chk" id="rFocus"><input type="checkbox" id="cFocus">Затемнять всё, кроме текущих строк</label>
+  <label class="chk"><input type="checkbox" id="cVoice">Текст идёт за голосом: замолчали — текст ждёт</label>
+  <label class="chk" id="rWords"><input type="checkbox" id="cWords">Следить за словами (пробный режим): текст ждёт, пока вы говорите от себя, и догоняет, когда вернётесь к тексту</label>
+  <p class="note" id="wordsNote"></p>
+  <label class="r" id="rSens">Чувствительность<input type="range" id="sSens" min="1" max="10" step="1"><output id="oSens"></output></label>
+  <label class="chk"><input type="checkbox" id="cAuto">Прокрутка стартует вместе с записью</label>
+  <label class="chk"><input type="checkbox" id="cCount">Обратный отсчёт 3 секунды</label>
+  <label class="chk"><input type="checkbox" id="cMir">Зеркалить превью фронтальной камеры</label>
+  <div class="row"><button class="b go" id="bDone">Готово</button><button class="b" id="bTop">Текст в начало</button></div>
+  <p class="note">Во время записи: нажмите на текст, чтобы поставить на паузу; тяните пальцем, чтобы перемотать.</p>
+  <div class="tip"><b>👁 Взгляд в камеру</b><br>Уже записали видео? <a href="eyes/" style="color:var(--acc)">Откройте исправление взгляда</a>: зрачки встанут к центру и перестанут бегать при чтении.</div>
+</section>
+
+<section class="panel" id="done">
+  <h1>Видео готово</h1>
+  <video id="out" controls playsinline></video>
+  <div class="row">
+    <button class="b go" id="bShare" style="width:100%;min-height:56px;font-size:18px">📥 Сохранить в Фото</button>
+    <button class="b go" id="bRedo">🔁 Перезаписать</button>
+    <button class="b go" id="bEyes">👁 Исправить взгляд</button>
+    <button class="b" id="bSave">Скачать файл</button>
+    <button class="b" id="bBack">Назад к камере</button>
+  </div>
+  <p class="note">«Исправить взгляд» откроет это видео в исправлении взгляда: зрачки встанут к центру и перестанут бегать при чтении.</p>
+  <p class="note" id="saveNote"></p>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const cam=$('cam'),txt=$('txt'),prompt=$('prompt'),root=document.documentElement;
+const S={text:'',speed:40,font:34,bg:55,h:42,auto:true,count:true,mir:true,mode:'scroll',wpm:130,n:3,cw:55,center:true,focus:true,voice:true,sens:5,words:false};
+try{Object.assign(S,JSON.parse(localStorage.getItem('suflyor')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('suflyor',JSON.stringify(S))}catch(e){}};
+if(!S.text)S.text='Привет! Это пример текста для суфлёра.\n\nВставьте свой текст через кнопку «Текст». Он будет плавно прокручиваться у верхнего края экрана, рядом с камерой, чтобы взгляд оставался почти в объективе.\n\nСкорость, размер шрифта и прозрачность фона можно поменять в настройках.';
+
+let spans=[],normW=[],ci=0,words=[],wi=0,wt=0,pos=0,playing=false,last=0,facing='user',stream=null,rec=null,chunks=[],t0=0,timer=null,blob=null,wake=null;
+
+function apply(){
+  root.style.setProperty('--fs',S.font+'px');
+  root.style.setProperty('--bgA',S.bg/100);
+  root.style.setProperty('--ph',S.h+'%');
+  $('oSpeed').textContent=S.speed;$('oFont').textContent=S.font;$('oBg').textContent=S.bg+'%';$('oH').textContent=S.h+'%';
+  root.style.setProperty('--cw',S.cw+'%');$('oCw').textContent=S.cw+'%';
+  root.style.setProperty('--ta',S.center?'center':'left');
+  $('oWpm').textContent=S.wpm;$('oSens').textContent=S.sens;$('rSens').classList.toggle('hide',!S.voice||S.words);$('rWords').classList.toggle('hide',!SR);
+  $('wordsNote').textContent=S.words?'Текст двигается, только когда телефон узнаёт слова из текста. Если в готовом видео пропадёт звук, выключите этот режим.':'';$('oN').textContent=S.n;
+  const w=S.mode==='words';prompt.classList.toggle('words',w);
+  document.querySelectorAll('#mode button').forEach(b=>b.classList.toggle('on',b.dataset.m===S.mode));
+  ['rSpeed','rCw','rCenter','rFocus'].forEach(id=>$(id).classList.toggle('hide',w));
+  ['rWpm','rN'].forEach(id=>$(id).classList.toggle('hide',!w));
+  $('modeNote').textContent=w?'Текст появляется по нескольку слов прямо под камерой. Глаза почти не двигаются.':'Текст плавно едет вверх. Читайте строку у жёлтой стрелки.';
+  root.style.setProperty('--mask',S.focus?'linear-gradient(to bottom,rgba(0,0,0,.25) 0%,#000 18%,#000 48%,rgba(0,0,0,.25) 75%)':'none');
+  txt.innerHTML=S.text.split(/(\s+)/).map(t=>!t?'':/^\s+$/.test(t)?t:'<span>'+t.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</span>').join('');spans=txt.querySelectorAll('span');words=S.text.split(/\s+/).filter(Boolean);normW=words.map(nrm);if(wi>=words.length)wi=0;
+  cam.classList.toggle('mir',S.mir&&facing==='user');
+  draw();
+}
+[['sSens','sens'],['sSpeed','speed'],['sFont','font'],['sBg','bg'],['sH','h'],['sWpm','wpm'],['sN','n'],['sCw','cw']].forEach(([id,k])=>{const el=$(id);el.value=S[k];el.oninput=()=>{S[k]=+el.value;apply();save()}});
+[['cWords','words'],['cVoice','voice'],['cAuto','auto'],['cCount','count'],['cMir','mir'],['cCenter','center'],['cFocus','focus']].forEach(([id,k])=>{const el=$(id);el.checked=S[k];el.onchange=()=>{S[k]=el.checked;apply();save()}});
+$('src').value=S.text;
+$('src').oninput=e=>{S.text=e.target.value;save()};
+document.querySelectorAll('#mode button').forEach(b=>b.onclick=()=>{S.mode=b.dataset.m;save();apply()});
+
+function startY(){return prompt.clientHeight*0.28}
+function maxPos(){return txt.scrollHeight}
+function draw(){txt.style.transform='translateY('+(startY()-pos)+'px)';$('chunk').textContent=words.slice(wi,wi+S.n).join(' ')}
+const atEnd=()=>S.mode==='words'?wi>=words.length-S.n:pos>=maxPos();
+function chunkDur(){const c=words.slice(wi,wi+S.n);let d=c.length*60/S.wpm;const l=c[c.length-1]||'';if(/[.!?…]$/.test(l))d+=.45;else if(/[,;:—–-]$/.test(l))d+=.2;return d}
+// Детектор голоса: громкость микрофона из того же потока (запись не трогает).
+let vAC=null,vAn=null,vBuf=null,vLast=-1e9,vNoise=0.003;
+function voiceSetup(){
+  try{
+    if(!stream||!stream.getAudioTracks().length)return;
+    if(!vAC)vAC=new (window.AudioContext||window.webkitAudioContext)();
+    vAC.resume();
+    const src=vAC.createMediaStreamSource(stream);vAn=vAC.createAnalyser();vAn.fftSize=1024;src.connect(vAn);vBuf=new Float32Array(vAn.fftSize);
+  }catch(e){vAn=null}
+}
+// Фоновый шум = нижние 20% громкости за последние ~4 с (на улице шум выше, порог поднимается сам).
+let vHist=[],vSm=0;
+function talking(t){
+  if(!S.voice)return true;
+  if(!vAn){$('vmeter').classList.add('bad');return true}
+  vAn.getFloatTimeDomainData(vBuf);let s=0;for(let i=0;i<vBuf.length;i++)s+=vBuf[i]*vBuf[i];const rms=Math.sqrt(s/vBuf.length);
+  vSm=vSm*0.6+rms*0.4;
+  vHist.push(vSm);if(vHist.length>240)vHist.shift();
+  const so=vHist.slice().sort((a,b)=>a-b);vNoise=so[Math.floor(so.length*0.2)]||0;
+  const thr=Math.max(0.002,vNoise*(1.4+(11-S.sens)*0.35)+0.001);
+  if(vSm>thr)vLast=t;
+  const on=t-vLast<600;$('vdot').classList.toggle('talk',on);
+  const sc=v=>Math.min(100,Math.sqrt(v/0.25)*100);
+  $('vlev').style.width=sc(vSm)+'%';$('vthr').style.left=sc(thr)+'%';
+  $('vmeter').classList.toggle('bad',vHist.length>60&&so[so.length-1]<1e-5);
+  return on;
+}
+// Следование за словами: распознаём речь и ищем услышанное в тексте немного впереди.
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function nrm(w){return w.toLowerCase().replace(/ё/g,'е').replace(/[^0-9a-zа-я]/g,'')}
+function lev1(a,b){if(Math.abs(a.length-b.length)>1)return false;let i=0,j=0,d=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++}else{if(++d>1)return false;if(a.length>b.length)i++;else if(b.length>a.length)j++;else{i++;j++}}}return d+(a.length-i)+(b.length-j)<=1}
+function sim(a,b){if(!a||!b)return false;if(a===b)return true;if(a.length>=4&&b.length>=4&&a.slice(0,4)===b.slice(0,4))return true;return a.length>=3&&lev1(a,b)}
+let sr=null,srOn=false;
+function heard(list){
+  const h=list.map(nrm).filter(Boolean).slice(-6);if(!h.length)return;
+  const a=h[h.length-1],b=h[h.length-2];
+  for(let j=Math.max(0,ci-1);j<Math.min(normW.length,ci+30);j++){
+    if(!sim(a,normW[j]))continue;
+    const strong=b&&j>0&&sim(b,normW[j-1]);
+    if(strong||(normW[j].length>=6&&j-ci<=8)||(j-ci<=1&&normW[j].length>=3)){if(j+1>ci)ci=j+1;break}
+  }
+}
+function srStart(){
+  if(!S.words||!SR||srOn)return;
+  try{sr=new SR();sr.lang='ru-RU';sr.continuous=true;sr.interimResults=true;
+    sr.onresult=e=>{let t='';for(let i=Math.max(0,e.results.length-3);i<e.results.length;i++)t+=' '+e.results[i][0].transcript;heard(t.split(/\s+/))};
+    sr.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){srOn=false;sr=null;showErr('Распознавание речи запрещено, текст идёт по громкости голоса.');setTimeout(()=>showErr(''),3000)}};
+    sr.onend=()=>{if(srOn&&rec){try{sr.start()}catch(x){}}else srOn=false};
+    srOn=true;sr.start();
+  }catch(e){srOn=false;sr=null}
+}
+function srStop(){srOn=false;try{sr&&sr.abort()}catch(e){}sr=null}
+function followWords(dt){
+  if(S.mode==='words'){while(ci>=wi+S.n&&wi<words.length-1)wi+=S.n;draw();return}
+  const sp=spans[Math.min(ci,spans.length-1)];if(!sp)return;
+  const target=sp.offsetTop;if(target>pos)pos+=Math.min(target-pos,(target-pos)*dt*5+S.speed*dt*0.3);draw();
+  spans.forEach((x,i)=>x.style.opacity=i<ci?'.45':'');
+}
+function loop(t){
+  if(playing&&rec&&srOn){const dt=last?(t-last)/1000:0;followWords(dt);last=t;requestAnimationFrame(loop);return}
+  const go=playing&&(!rec||talking(t));
+  if(playing&&!go){last=t;requestAnimationFrame(loop);return}
+  if(playing){const dt=last?(t-last)/1000:0;if(S.mode==='words'){wt+=dt;if(wt>=chunkDur()){wt=0;if(atEnd())setPlay(false);else{wi+=S.n;draw()}}}else{pos+=S.speed*dt*(S.font/34);if(pos>=maxPos()){pos=maxPos();setPlay(false)}draw()}}
+  last=t;requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+function setPlay(v){playing=v;last=0;$('bPlay').textContent=v?'❚❚ Пауза':'▶ Текст'}
+const rewind=()=>{pos=0;wi=0;wt=0;ci=0;spans.forEach&&spans.forEach(x=>x.style.opacity='');draw()};
+$('bPlay').onclick=()=>{if(atEnd())rewind();setPlay(!playing)};
+
+// tap = pause, drag = scroll
+let dragY=null,moved=false,startPos=0,startWi=0;
+prompt.addEventListener('pointerdown',e=>{dragY=e.clientY;moved=false;startPos=pos;startWi=wi;prompt.setPointerCapture(e.pointerId)});
+prompt.addEventListener('pointermove',e=>{if(dragY===null)return;const d=dragY-e.clientY;if(Math.abs(d)>6)moved=true;if(moved){if(S.mode==='words'){wi=Math.max(0,Math.min(words.length-1,startWi+Math.round(d/40)*S.n));wt=0}else pos=Math.max(0,Math.min(maxPos(),startPos+d));draw()}});
+prompt.addEventListener('pointerup',()=>{if(!moved)setPlay(!playing);dragY=null});
+
+function showErr(m){const e=$('err');e.textContent=m;e.style.display=m?'block':'none'}
+// Камера и микрофон отдельно: при смене камеры меняется только видео, микрофон и запись продолжаются.
+let mic=null,flipping=false;
+async function getVideo(){return (await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1080}}})).getVideoTracks()[0]}
+async function flipCam(){
+  if(flipping||!stream)return startCam();
+  flipping=true;$('bFlip').disabled=true;
+  const old=facing;facing=facing==='user'?'environment':'user';
+  try{
+    stream.getVideoTracks().forEach(t=>t.stop());
+    const v=await getVideo();
+    stream=new MediaStream([v,...(mic?mic.getAudioTracks():[])]);
+    cam.srcObject=stream;await cam.play().catch(()=>{});apply();
+  }catch(e){facing=old;try{const v=await getVideo();stream=new MediaStream([v,...(mic?mic.getAudioTracks():[])]);cam.srcObject=stream}catch(_){}showErr('Не получилось переключить камеру ('+e.name+')');setTimeout(()=>showErr(''),2500)}
+  flipping=false;$('bFlip').disabled=false;
+}
+// Запись идёт с холста, на который рисуется текущая камера: так видео не прерывается при смене камеры.
+let cv=null,cx=null,cvRun=false;
+function canvasStream(){
+  if(!HTMLCanvasElement.prototype.captureStream||!cam.videoWidth)return null;
+  let w=cam.videoWidth,h=cam.videoHeight;const k=Math.min(1,1920/Math.max(w,h));w=Math.round(w*k/2)*2;h=Math.round(h*k/2)*2;
+  cv=document.createElement('canvas');cv.width=w;cv.height=h;cx=cv.getContext('2d');cvRun=true;
+  const paint=()=>{if(!cvRun)return;const vw=cam.videoWidth,vh=cam.videoHeight;
+    if(vw&&cam.readyState>=2){const sc=Math.max(w/vw,h/vh),dw=vw*sc,dh=vh*sc;cx.drawImage(cam,(w-dw)/2,(h-dh)/2,dw,dh)}
+    requestAnimationFrame(paint)};
+  paint();
+  return new MediaStream([cv.captureStream(30).getVideoTracks()[0],...(mic?mic.getAudioTracks():[])]);
+}
+async function startCam(){
+  if(stream)stream.getVideoTracks().forEach(t=>t.stop());
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){showErr('Браузер не даёт доступ к камере. Откройте страницу по ссылке https:// в Safari или Chrome.');return}
+  try{
+    if(!mic||!mic.getAudioTracks().some(t=>t.readyState==='live'))mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+    stream=new MediaStream([await getVideo(),...mic.getAudioTracks()]);
+    cam.srcObject=stream;showErr('');apply();
+  }catch(e){showErr('Нет доступа к камере или микрофону. Разрешите их в настройках браузера и обновите страницу. ('+e.name+')')}
+}
+$('bFlip').onclick=flipCam;
+
+function pickType(){
+  const list=['video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  if(!window.MediaRecorder)return null;
+  return list.find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||'';
+}
+const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0');
+function countdown(){return new Promise(res=>{if(!S.count)return res();const c=$('cd');let n=3;c.style.display='grid';c.textContent=n;const iv=setInterval(()=>{n--;if(n<=0){clearInterval(iv);c.style.display='none';res()}else c.textContent=n},1000)})}
+async function startRec(){
+  if(!stream){await startCam();if(!stream)return}
+  const type=pickType();
+  if(type===null){showErr('Этот браузер не умеет записывать видео. Обновите iOS/Chrome.');return}
+  await countdown();
+  chunks=[];
+  const src=canvasStream()||stream;
+  try{rec=new MediaRecorder(src,type?{mimeType:type,videoBitsPerSecond:6e6}:undefined)}catch(e){rec=new MediaRecorder(src)}
+  rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  rec.onstop=finish;
+  rec.start(1000);
+  if(S.voice){voiceSetup();vHist=[];vLast=performance.now();$('vdot').classList.add('on')}
+  t0=Date.now();$('time').classList.add('on');$('rec').classList.add('on');
+  timer=setInterval(()=>$('time').textContent=fmt((Date.now()-t0)/1000),500);
+  if(S.auto){if(atEnd())rewind();
+    // 1,5 с смотрим в камеру: этот кадр станет эталоном для исправления взгляда
+    const c=$('cd');c.style.display='grid';c.style.fontSize='34px';c.textContent='👁 Смотрите в камеру';
+    setTimeout(()=>{c.style.display='none';c.style.fontSize='';if(rec)setPlay(true)},1500)}
+  try{wake=await navigator.wakeLock.request('screen')}catch(e){}
+}
+function stopRec(){srStop();if(rec&&rec.state!=='inactive')rec.stop();setPlay(false)}
+function finish(){
+  cvRun=false;
+  $('vdot').classList.remove('on','talk');
+  clearInterval(timer);$('time').classList.remove('on');$('rec').classList.remove('on');
+  const type=(rec&&rec.mimeType)||(chunks[0]&&chunks[0].type)||'video/webm';
+  rec=null;try{wake&&wake.release()}catch(e){}
+  blob=new Blob(chunks,{type});
+  $('out').src=URL.createObjectURL(blob);
+  $('saveNote').textContent=/iPhone|iPad/.test(navigator.userAgent)?'Нажмите «Сохранить в Фото». В меню вверху будут приложения (WhatsApp и др.), их пропустите: прокрутите меню вниз и выберите «Сохранить видео». Видео появится в Фото.':'Файл сохранится в «Загрузки».';
+  $('done').classList.add('on');
+}
+function ensureAC(){try{if(!vAC)vAC=new (window.AudioContext||window.webkitAudioContext)();vAC.resume()}catch(e){}}
+$('rec').onclick=()=>{if(rec)return stopRec();ensureAC();ci=0;srStart();startRec()};
+const fname=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return 'video-'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+'.'+(blob.type.includes('mp4')?'mp4':'webm')};
+$('bSave').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fname();document.body.appendChild(a);a.click();a.remove()};
+$('bShare').onclick=async()=>{const f=new File([blob],fname(),{type:blob.type.split(';')[0]});if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(e){if(e.name!=='AbortError')$('bSave').click()}}else $('bSave').click()};
+// Передаём записанное видео на страницу исправления взгляда через IndexedDB (тот же сайт).
+$('bEyes').onclick=()=>{const r=indexedDB.open('suflyor',1);r.onupgradeneeded=()=>r.result.createObjectStore('v');
+  r.onsuccess=()=>{const tx=r.result.transaction('v','readwrite');tx.objectStore('v').put(blob,'last');tx.oncomplete=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());if(mic)mic.getTracks().forEach(t=>t.stop());location.href='eyes/?rec=1'}};
+  r.onerror=()=>alert('Не получилось передать видео. Сохраните его и откройте в исправлении взгляда вручную.')};
+$('bRedo').onclick=()=>{$('done').classList.remove('on');rewind();ensureAC();ci=0;srStart();startRec()};
+$('bBack').onclick=()=>$('done').classList.remove('on');
+
+$('bEdit').onclick=()=>{if(rec)return;setPlay(false);$('edit').classList.add('on')};
+$('bDone').onclick=()=>{$('edit').classList.remove('on');apply();if(!stream)startCam()};
+$('bTop').onclick=rewind;
+addEventListener('resize',draw);
+apply();
+}
+</script>
+</body>
+</html>
